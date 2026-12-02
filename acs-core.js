@@ -243,7 +243,7 @@
       quoteWords: Q.nQuote, bibWords: Q.nBib,
       sources: ranked.map(function (r) {
         return { rank: r.rank, id: r.src.id, title: r.src.title, type: r.src.type, url: r.src.url, author: r.src.author,
-                 pct: r.pct, words: r.credit, rawWords: r.raw, segments: r.segs.length, srcIndex: r.idx };
+                 pct: r.pct, words: r.credit, rawWords: r.raw, segments: r.segs.length, srcIndex: r.idx, partial: !!r.src.partial, hits: r.src.hits || 0 };
       }),
       spans: spans
     };
@@ -280,6 +280,42 @@
     return out;
   }
 
+  /**
+   * Cắt bài thành các cụm L từ liên tiếp (không vượt qua xuống dòng, bỏ trích dẫn & TLTK)
+   * để tìm CHÍNH XÁC trên công cụ tìm kiếm – cách Turnitin quét Internet.
+   * n = số cụm muốn lấy (rải đều toàn bài); n <= 0 → lấy hết (phủ toàn bài).
+   */
+  function webChunks(text, n, opt) {
+    opt = Object.assign({}, DEFAULTS, opt || {}, { excludeQuotes: true, excludeBib: true });
+    var L = opt.chunkWords || 10;
+    text = nfc(text);
+    var ex = exclusionRanges(text, opt), end = ex.bibStart >= 0 ? ex.bibStart : text.length;
+    var re = /\S+/g, m, words = [], qi = 0;
+    while ((m = re.exec(text)) && m.index < end) {
+      while (qi < ex.quotes.length && ex.quotes[qi][1] <= m.index) qi++;
+      var inQ = qi < ex.quotes.length && ex.quotes[qi][0] <= m.index;
+      words.push({ w: m[0], s: m.index, e: m.index + m[0].length, q: inQ });
+    }
+    var wins = [], i = 0;
+    while (i + L <= words.length) {
+      var seg = words.slice(i, i + L), brk = -1, letters = 0;
+      for (var j = 0; j < seg.length; j++) {
+        if (seg[j].q || (j && /\n/.test(text.slice(seg[j - 1].e, seg[j].s)))) { brk = seg[j].q ? j + 1 : j; break; }
+        if (/\p{L}{2,}/u.test(seg[j].w)) letters++;
+      }
+      if (brk >= 0) { i += Math.max(1, brk); continue; }   // bắt đầu lại sau chỗ xuống dòng / trích dẫn
+      i += L;
+      if (letters < L * 0.7) continue;
+      var phrase = seg.map(function (x) { return x.w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''); })
+        .filter(Boolean).join(' ').replace(/"/g, '');
+      if (phrase.split(' ').length >= L - 2) wins.push(phrase);
+    }
+    if (!n || n <= 0 || n >= wins.length) return wins;
+    var out = [], step = wins.length / n;
+    for (var k = 0; k < n; k++) out.push(wins[Math.floor(k * step + step / 2)]);
+    return out;
+  }
+
   function detectLang(text) {
     var sample = (text || '').slice(0, 5000);
     var vi = (sample.match(/[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/gi) || []).length;
@@ -291,6 +327,6 @@
     INDEX_FP: INDEX_FP, DEFAULTS: DEFAULTS, nfc: nfc, stripDiacritics: stripDiacritics,
     tokenize: tokenize, fnv1a: fnv1a, winnow: winnow, indexFingerprint: indexFingerprint,
     prepare: prepare, prepareSource: prepareSource, align: align, analyze: analyze,
-    containment: containment, pickQueries: pickQueries, detectLang: detectLang
+    containment: containment, pickQueries: pickQueries, webChunks: webChunks, detectLang: detectLang
   };
 });
