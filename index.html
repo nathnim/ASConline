@@ -151,7 +151,19 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:24px 10px 40p
         <label class="chk"><input type="checkbox" id="sWiki" checked> Wikipedia (theo ngôn ngữ của bài)</label>
         <label class="chk" style="padding-left:24px"><input type="checkbox" id="sWikiBoth"> Tra cả Wikipedia ngôn ngữ còn lại</label>
         <label class="chk"><input type="checkbox" id="sOA" checked> OpenAlex – tóm tắt bài báo khoa học (~250 triệu công trình)</label>
-        <label class="chk"><input type="checkbox" id="sBrave"> Brave Search (cần khoá API ở backend)</label>
+        <div style="background:#f3f7ff;border:1px solid #d6e2f5;border-radius:8px;padding:8px 10px">
+          <label class="chk"><input type="checkbox" id="sNet" disabled> <b>🌐 Quét toàn bộ Internet</b>&nbsp;<span class="hint" id="netEngine"></span></label>
+          <div class="row" style="margin-top:6px;padding-left:24px">
+            <span class="hint">Mức quét:</span>
+            <select id="sDepth" style="width:auto;padding:4px 8px">
+              <option value="15">Nhanh – 15 cụm câu</option>
+              <option value="30" selected>Chuẩn – 30 cụm câu</option>
+              <option value="60">Sâu – 60 cụm câu</option>
+              <option value="0">Toàn bài – mọi cụm câu (tốn nhiều lượt)</option>
+            </select>
+            <span class="hint" id="netCost"></span>
+          </div>
+        </div>
       </div>
       <label class="f" style="margin-top:10px">Danh sách URL nghi ngờ (mỗi dòng một địa chỉ)<textarea id="sUrls" rows="3" placeholder="https://..."></textarea></label>
       <div style="margin-top:10px">
@@ -269,6 +281,19 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:24px 10px 40p
 <!-- ============ CÀI ĐẶT ============ -->
 <section id="tab-settings" class="tab">
   <div style="max-width:760px">
+    <div class="card" id="searchCfgCard" style="display:none">
+      <h2>🌐 Khoá dịch vụ quét Internet <span class="pill">chỉ quản trị viên</span></h2>
+      <p class="hint" style="margin-top:0">Khoá được lưu trên máy chủ (Thuộc tính tập lệnh), không nằm trong mã nguồn trang. Có Serper thì dùng Serper (kết quả Google), không có thì dùng Brave.</p>
+      <div class="fields" style="grid-template-columns:1fr 1fr">
+        <label class="f">Serper API key (Google) – serper.dev<input type="password" id="cfSerper" placeholder="để trống = giữ nguyên"></label>
+        <label class="f">Brave Search API key (dự phòng)<input type="password" id="cfBrave" placeholder="để trống = giữ nguyên"></label>
+        <label class="f">Số cụm tối đa mỗi lần kiểm tra<input type="number" id="cfMaxQ" min="5" max="300" value="60"></label>
+        <label class="f">Email cho OpenAlex (tuỳ chọn)<input type="text" id="cfMail"></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn navy" id="btnCfgSave">Lưu cấu hình</button>
+        <button class="btn" id="btnCfgClear">Xoá khoá Serper</button><span class="hint" id="cfgMsg"></span></div>
+      <div class="hint" id="cfgUsage" style="margin-top:8px"></div>
+    </div>
     <div class="card">
       <h2>Tham số thuật toán</h2>
       <div class="fields">
@@ -330,7 +355,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:24px 10px 40p
       <li><b>Phân bổ nguồn kiểu Turnitin:</b> mỗi từ chỉ tính cho một nguồn – nguồn phủ nhiều nhất được xếp trước, nên tổng các nguồn = chỉ số tương đồng.</li>
     </ol>
     <h2>Nguồn so sánh và giới hạn</h2>
-    <div class="note">ACS <b>không có</b> cơ sở dữ liệu thương mại như Turnitin (hàng chục tỷ trang web, bài báo trả phí, bài nộp toàn cầu). Để bù đắp: (1) xây <b>kho nội bộ</b> từ bài nộp các khoá, luận văn, giáo trình; (2) tra <b>Wikipedia</b> và <b>OpenAlex</b> (tóm tắt bài báo khoa học, miễn phí); (3) nạp <b>URL</b> hoặc tệp nghi ngờ; (4) <b>so chéo</b> bài trong cùng lớp. ACS không phát hiện được: viết lại bằng AI/diễn đạt lại sâu, dịch từ tiếng nước ngoài, nội dung chỉ có ở tài liệu trả phí hoặc trang web chưa được nạp.</div>
+    <div class="note"><b>Quét Internet kiểu Turnitin:</b> bài được cắt thành các cụm ~10 từ, mỗi cụm được tìm <b>chính xác</b> trên Google (qua Serper) hoặc Brave. Các trang chứa nhiều cụm trùng nhất (tối đa 30 trang, gồm cả PDF) được tải toàn văn về để so từng chữ. Trang chặn tải thì so với đoạn trích của Google (ghi chú “chỉ đoạn trích”).<br><br>
+ACS vẫn <b>không có</b> kho riêng của Turnitin: bài nộp toàn cầu, tạp chí trả phí, tài liệu cần đăng nhập. Phần này được bù bằng <b>kho nội bộ</b> và <b>so chéo cả lớp</b>. ACS cũng không phát hiện được bài viết lại bằng AI, diễn đạt lại sâu hoặc dịch từ tiếng nước ngoài.</div>
     <h2 style="margin-top:14px">Đọc kết quả</h2>
     <p>Chỉ số tương đồng là <b>tỷ lệ từ trùng</b> trên tổng số từ (không tính phần TLTK nếu bật loại trừ). Đây là <b>dữ liệu tham khảo</b>, không phải kết luận đạo văn – người chấm cần xem từng đoạn trùng, kiểm tra trích dẫn và bối cảnh. Mức màu: <span class="lvl" style="background:var(--ok)">&lt; 15%</span> <span class="lvl" style="background:var(--warn)">15–30%</span> <span class="lvl" style="background:var(--bad)">&gt; 30%</span> chỉ mang tính gợi ý; ngưỡng chính thức theo quy định của nhà trường.</p>
   </div>
@@ -377,7 +403,7 @@ const store = {
   del(k) { try { localStorage.removeItem('acs_' + k); } catch (e) {} }
 };
 /* ===== CẤU HÌNH MÁY CHỦ – điền một lần, app tự kết nối khi mở ===== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxwnKkNnKVNWFcoKmhW2cvcnumxZfDSj99LKeem4BAkr_kVMVlWnATyXni0cdoi07Op9w/exec';   // URL ứng dụng web Apps Script, kết thúc bằng /exec
+const API_URL = 'https://script.google.com/macros/s/AKfycbxsIM3Lh8AdBkqAsNWIZJ31Qr8Tjlfc1QUJ9O0q0pYg-ThiabInD84ynkGGplbjKjYUdg/exec';   // URL ứng dụng web Apps Script, kết thúc bằng /exec
 /* ==================================================================== */
 const cfg = { url: /^https:\/\/script\.google\.com\//.test(API_URL) ? API_URL : '', token: store.get('token', '') || (sessionStorage.getItem('acs_token') || ''), user: null, admin: false };
 
@@ -415,7 +441,42 @@ function setUser(u, stats) {
   $('#navUsers').style.display = cfg.admin ? '' : 'none';
   if (stats) setConn(true, `Đã kết nối · ${stats.documents} tài liệu trong kho`);
   if (repoDocs.length) renderRepo();
+  if (u) loadSearchConfig();
 }
+async function loadSearchConfig() {
+  try {
+    const c = await api('getConfig'); cfg.search = c;
+    const on = c.serper || c.brave;
+    $('#sNet').disabled = !on; if (on && !store.get('netOff', false)) $('#sNet').checked = true;
+    $('#netEngine').textContent = on ? '— ' + (c.serper ? 'Google (Serper)' : 'Brave') : '— chưa có khoá tìm kiếm' + (cfg.admin ? ' (nhập ở tab Tham số)' : ', liên hệ quản trị viên');
+    updateNetCost();
+    $('#searchCfgCard').style.display = cfg.admin ? 'block' : 'none';
+    if (cfg.admin) {
+      $('#cfMaxQ').value = c.maxQueries; $('#cfMail').value = c.openalexMailto || '';
+      $('#cfSerper').placeholder = c.serperMasked || 'chưa có'; $('#cfBrave').placeholder = c.braveMasked || 'chưa có';
+      const u = c.usage || {}, m = new Date().toISOString().slice(0, 7);
+      $('#cfgUsage').innerHTML = Object.keys(u).length ? 'Đã dùng: ' + Object.entries(u).map(([k, v]) => `<b>${k}</b> ${v.total} lượt (tháng này ${v[m] || 0})`).join(' · ') : 'Chưa dùng lượt tìm kiếm nào.';
+    }
+  } catch (e) { $('#netEngine').textContent = '— ' + e.message; }
+}
+function updateNetCost() {
+  const t = $('#mainText').value, d = +$('#sDepth').value;
+  if (!t.trim()) { $('#netCost').textContent = ''; return; }
+  let n = ACS.webChunks(t, d).length;
+  if (cfg.search && n > cfg.search.maxQueries) n = cfg.search.maxQueries;
+  $('#netCost').textContent = '≈ ' + n + ' lượt tìm kiếm';
+}
+$('#sDepth').onchange = updateNetCost;
+$('#mainText').addEventListener('input', () => { clearTimeout(window._nc); window._nc = setTimeout(updateNetCost, 400); });
+$('#sNet').addEventListener('change', () => store.set('netOff', !$('#sNet').checked));
+$('#btnCfgSave').onclick = async () => {
+  const d = { MAX_QUERIES_PER_CHECK: $('#cfMaxQ').value, OPENALEX_MAILTO: $('#cfMail').value };
+  if ($('#cfSerper').value.trim()) d.SERPER_KEY = $('#cfSerper').value.trim();
+  if ($('#cfBrave').value.trim()) d.BRAVE_KEY = $('#cfBrave').value.trim();
+  try { await api('setConfig', d); $('#cfSerper').value = ''; $('#cfBrave').value = ''; $('#cfgMsg').textContent = '✓ Đã lưu'; loadSearchConfig(); }
+  catch (e) { $('#cfgMsg').textContent = '✗ ' + e.message; }
+};
+$('#btnCfgClear').onclick = async () => { if (!confirm('Xoá khoá Serper?')) return; try { await api('setConfig', { SERPER_KEY: '' }); loadSearchConfig(); } catch (e) { alert(e.message); } };
 function showLogin(msg) {
   $('#loginBox').classList.add('show'); $('#lgErr').textContent = msg || '';
   setTimeout(() => $('#lgUser').focus(), 50);
@@ -522,7 +583,7 @@ $$('#tab-settings input').forEach(i => i.addEventListener('change', () => { if (
 $('#btnParamReset').onclick = () => { store.del('params'); location.reload(); };
 function updateScope() {
   const on = !!cfg.url;
-  ['sRepo','sWiki','sWikiBoth','sOA','sBrave','oSave','oSaveReport','bRepo','bSave'].forEach(id => { $('#' + id).disabled = !on; });
+  ['sRepo','sWiki','sWikiBoth','sOA','oSave','oSaveReport','bRepo','bSave'].forEach(id => { $('#' + id).disabled = !on; });
   $('#sUrls').disabled = !on;
   $('#checkHint').textContent = on ? '' : 'Chế độ cục bộ: chỉ so với tệp nguồn tải lên. Chưa khai báo API_URL trong mã nguồn.';
 }
@@ -535,7 +596,13 @@ async function extractText(file) {
     return r.value.replace(/\n{3,}/g, '\n\n');
   }
   if (name.endsWith('.pdf')) {
-    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    return pdfToText(await file.arrayBuffer());
+  }
+  return await file.text();
+}
+async function pdfToText(data) {
+  {
+    const pdf = await pdfjsLib.getDocument({ data }).promise;
     let out = '';
     for (let p = 1; p <= pdf.numPages; p++) {
       const tc = await (await pdf.getPage(p)).getTextContent();
@@ -546,7 +613,6 @@ async function extractText(file) {
     // nối từ bị ngắt dòng bằng gạch nối, gộp dòng trong đoạn
     return out.replace(/(\p{L})-\n(\p{L})/gu, '$1$2').replace(/([^\n.:;!?])\n(?=[a-zà-ỹ])/gu, '$1 ').replace(/[ \t]+/g, ' ');
   }
-  return await file.text();
 }
 function baseName(f) { return f.name.replace(/\.[^.]+$/, ''); }
 function guessAuthor(n) { const p = n.split(/[_\-]+/); return p.length > 1 ? p.slice(1).join(' ').trim() : ''; }
@@ -570,6 +636,7 @@ bindDrop('dropMain', 'fileMain', async files => {
     if (!$('#mTitle').value) $('#mTitle').value = baseName(f);
     if (!$('#mAuthor').value) $('#mAuthor').value = guessAuthor(baseName(f));
     $('#mainInfo').textContent = `✓ ${f.name} — ${ACS.tokenize(t).length.toLocaleString('vi')} từ`;
+    updateNetCost();
   } catch (e) { $('#mainInfo').textContent = '✗ Không đọc được tệp: ' + e.message; }
 });
 bindDrop('dropRef', 'fileRef', async files => {
@@ -603,12 +670,33 @@ async function collectSources(text, opts, P, onLog) {
       t.sources.filter(s => s.text).forEach(s => sources.push(s));
     }
   }
-  if (cfg.url && (opts.wiki || opts.oa || opts.brave)) {
+  if (cfg.url && opts.internet) {
+    let chunks = ACS.webChunks(text, opts.depth, P);
+    if (cfg.search && chunks.length > cfg.search.maxQueries) chunks = ACS.webChunks(text, cfg.search.maxQueries, P);
+    onLog(`• Quét Internet: tìm chính xác ${chunks.length} cụm câu...`);
+    if (chunks.length) {
+      const w = await api('internetSearch', { queries: chunks, lang: ACS.detectLang(text), maxPages: 30 });
+      for (const src of w.sources.filter(x => x.pdfBase64)) {   // đọc PDF toàn văn ngay trên trình duyệt
+        try {
+          const bin = atob(src.pdfBase64), buf = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+          const t = await pdfToText(buf);
+          if (t.trim().length > 200) { src.text = t + '\n' + (src.snippet || ''); src.title = src.title.replace(/^https?:\/\//, '') + ' [PDF]'; }
+          else src.partial = true;
+        } catch (e) { src.partial = true; }
+        delete src.pdfBase64;
+      }
+      const full = w.sources.filter(s => !s.partial).length;
+      onLog(`  → ${w.engine}: ${w.urls} trang có cụm trùng; tải toàn văn ${full}/${w.sources.length} trang${w.errors ? ' (' + w.errors + ' truy vấn lỗi)' : ''}`);
+      w.sources.filter(s => s.text).forEach(s => sources.push(s));
+    }
+  }
+  if (cfg.url && (opts.wiki || opts.oa)) {
     const lang = ACS.detectLang(text);
     const qs = ACS.pickQueries(text, P.nQueries, P);
     onLog(`• Tra cứu nguồn mở (${qs.length} câu, ngôn ngữ: ${lang})...`);
     if (qs.length) {
-      const w = await api('webSources', { queries: qs, lang, use: { wiki: opts.wiki, wikiBoth: opts.wikiBoth, openalex: opts.oa, brave: opts.brave } });
+      const w = await api('webSources', { queries: qs, lang, use: { wiki: opts.wiki, wikiBoth: opts.wikiBoth, openalex: opts.oa } });
       onLog(`  → ${w.sources.length} nguồn web/bài báo${w.errors ? ' (' + w.errors + ' truy vấn lỗi)' : ''}`);
       w.sources.filter(s => s.text).forEach(s => sources.push(s));
     }
@@ -632,7 +720,7 @@ $('#btnCheck').onclick = async () => {
     const urls = $('#sUrls').value.split(/\s+/).filter(u => /^https?:\/\//.test(u));
     const sources = await collectSources(text, {
       extra: refFiles.map(r => ({ ...r, _prep: undefined })), repo: $('#sRepo').checked, wiki: $('#sWiki').checked,
-      wikiBoth: $('#sWikiBoth').checked, oa: $('#sOA').checked, brave: $('#sBrave').checked, urls
+      wikiBoth: $('#sWikiBoth').checked, oa: $('#sOA').checked, internet: $('#sNet').checked && !$('#sNet').disabled, depth: +$('#sDepth').value, urls
     }, P, m => { log(m); prog($('#prog'), Math.min(85, parseFloat($('#prog').firstElementChild.style.width) + 20)); });
     log(`• Gióng hàng chi tiết với ${sources.length} nguồn...`);
     await new Promise(r => setTimeout(r, 30));
@@ -686,7 +774,7 @@ function renderSources() {
     <div class="src ${state.filter === s.rank ? 'sel' : ''}" data-r="${s.rank}">
       <div class="no" style="background:${col(s.rank)}">${s.rank + 1}</div>
       <div><div class="t">${esc(s.title || s.id)}</div>
-        <div class="m">${TYPE_LABEL[s.type] || s.type}${s.author ? ' · ' + esc(s.author) : ''} · ${s.words} từ · ${s.segments} đoạn
+        <div class="m">${TYPE_LABEL[s.type] || s.type}${s.author ? ' · ' + esc(s.author) : ''} · ${s.words} từ · ${s.segments} đoạn${s.partial ? ' · <span title="Trang chặn tải hoặc là PDF – chỉ so với đoạn trích của Google" style="color:var(--warn)">chỉ đoạn trích</span>' : ''}
         ${s.url ? ` · <a href="${esc(s.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">mở ↗</a>` : ''}</div></div>
       <div class="pc" style="color:${col(s.rank)}">${s.pct < 1 ? '<1' : s.pct.toFixed(1)}%<br><input type="checkbox" checked title="Bỏ tick để loại nguồn này" data-x="${s.srcIndex}" onclick="event.stopPropagation()"></div>
     </div>`).join('');
