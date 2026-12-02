@@ -85,6 +85,15 @@ th{background:#f3f5f9;font-weight:600;color:var(--ink2);position:sticky;top:0}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:24px 10px 40px;line-height:1.7}
 .note{background:#fff8e6;border:1px solid #f1dca6;border-radius:8px;padding:10px 12px;font-size:13px;color:#6b5414}
 #printArea{display:none}
+.overlay{position:fixed;inset:0;background:rgba(15,25,40,.55);display:none;place-items:center;z-index:50}
+.overlay.show{display:grid}
+.modal{background:#fff;border-radius:14px;padding:26px 28px;width:min(380px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.modal h2{margin:0 0 4px;color:var(--navy);font-size:18px}
+.modal .f{margin-top:12px}
+.err{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px}
+.userbox{display:flex;align-items:center;gap:8px;font-size:13px}
+.userbox button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
+.userbox button:hover{background:rgba(255,255,255,.25)}
 @media (max-width:1000px){.grid2,.report{grid-template-columns:1fr}.srcs{position:static}}
 @media print{
   body{background:#fff}
@@ -104,14 +113,16 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:24px 10px 40p
 <header>
   <span class="logo">ACS</span>
   <h1>Hệ thống kiểm tra trùng lặp văn bản<small>Academic Check System – phiên bản tuỳ biến · Trường Đại học Giao thông Vận tải</small></h1>
-  <span id="conn" class="conn">Chưa kết nối máy chủ</span>
+  <span id="conn" class="conn">Đang kết nối...</span>
+  <span class="userbox" id="userbox" style="display:none"><span id="uName"></span><button id="btnPwd">Đổi mật khẩu</button><button id="btnLogout">Đăng xuất</button></span>
 </header>
 <nav id="nav">
   <button data-tab="check" class="active">① Kiểm tra bài</button>
   <button data-tab="batch">② So chéo cả lớp</button>
   <button data-tab="repo">③ Kho tài liệu</button>
   <button data-tab="history">④ Lịch sử báo cáo</button>
-  <button data-tab="settings">⚙ Cài đặt</button>
+  <button data-tab="settings">⚙ Tham số</button>
+  <button data-tab="users" id="navUsers" style="display:none">👤 Tài khoản</button>
   <button data-tab="help">? Hướng dẫn</button>
 </nav>
 
@@ -251,21 +262,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:24px 10px 40p
     <div class="row"><h2 style="margin:0">Lịch sử báo cáo</h2>
       <input type="text" id="histSearch" placeholder="Lọc..." style="max-width:300px;margin-left:auto">
       <button class="btn" id="btnHist">↻ Tải lại</button></div>
-    <div class="tblwrap" style="margin-top:10px"><table id="histTbl"><thead><tr><th>Thời gian</th><th>Tiêu đề</th><th>Tác giả</th><th>Lớp</th><th>Tương đồng</th><th>Số từ</th><th>Nguồn chính</th></tr></thead><tbody></tbody></table></div>
+    <div class="tblwrap" style="margin-top:10px"><table id="histTbl"><thead><tr><th>Thời gian</th><th>Tiêu đề</th><th>Tác giả</th><th>Lớp</th><th>Tương đồng</th><th>Số từ</th><th>Nguồn chính</th><th>Người kiểm tra</th></tr></thead><tbody></tbody></table></div>
   </div>
 </section>
 
 <!-- ============ CÀI ĐẶT ============ -->
 <section id="tab-settings" class="tab">
-  <div class="grid2">
-    <div class="card">
-      <h2>Kết nối máy chủ (Google Apps Script)</h2>
-      <label class="f">https://script.google.com/macros/s/AKfycbzhqxswCH7aGQfhzz3sJi5snJ7s3gjrITlhC12HjGnrKaPH70UWFEPWiGZzD5IDLxkm8g/exec<input type="url" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec"></label>
-      <label class="f" style="margin-top:8px">Mã truy cập (ACCESS_KEY hoặc ADMIN_KEY)<input type="password" id="cfgKey"></label>
-      <label class="chk" style="margin-top:8px"><input type="checkbox" id="cfgRemember" checked> Ghi nhớ trên trình duyệt này</label>
-      <div class="row" style="margin-top:12px"><button class="btn navy" id="btnConn">Lưu & kiểm tra kết nối</button><span id="connMsg" class="hint"></span></div>
-      <p class="hint">Không có máy chủ, ACS vẫn chạy được ở chế độ cục bộ: so với tệp nguồn tự tải lên và so chéo cả lớp.</p>
-    </div>
+  <div style="max-width:760px">
     <div class="card">
       <h2>Tham số thuật toán</h2>
       <div class="fields">
@@ -282,6 +285,35 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:24px 10px 40p
         <label class="chk"><input type="checkbox" id="pBib" checked> Loại trừ phần Tài liệu tham khảo / References</label>
       </div>
       <div class="row" style="margin-top:12px"><button class="btn" id="btnParamReset">Khôi phục mặc định</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TÀI KHOẢN ============ -->
+<section id="tab-users" class="tab">
+  <div class="grid2">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">Danh sách tài khoản <span id="userCount" class="pill"></span></h2><button class="btn" id="btnUsers" style="margin-left:auto">↻ Tải lại</button></div>
+      <p class="hint">Dữ liệu nằm ở trang tính <b>Users</b> trong Google Sheet. Có thể thêm trực tiếp trên Sheet: gõ mật khẩu dạng chữ thường, hệ thống tự mã hoá ở lần đăng nhập đầu.</p>
+      <div class="tblwrap"><table id="userTbl"><thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Đơn vị / Ghi chú</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2 id="uFormTitle">Tạo tài khoản mới</h2>
+      <div class="fields" style="grid-template-columns:1fr 1fr">
+        <label class="f">Tên đăng nhập *<input type="text" id="uUser" placeholder="vd: nguyenvana" autocomplete="off"></label>
+        <label class="f">Mật khẩu <span id="uPwHint">*</span><input type="text" id="uPass" placeholder="≥ 6 ký tự" autocomplete="off"></label>
+        <label class="f">Họ tên<input type="text" id="uFull"></label>
+        <label class="f">Email<input type="text" id="uEmail"></label>
+        <label class="f">Vai trò<select id="uRole"><option value="user">Người dùng (kiểm tra bài)</option><option value="admin">Quản trị (thêm: xoá kho, quản lý tài khoản)</option></select></label>
+        <label class="f">Đơn vị / Ghi chú<input type="text" id="uNote"></label>
+      </div>
+      <label class="chk" style="margin-top:10px"><input type="checkbox" id="uActive" checked> Kích hoạt (bỏ tick = khoá tài khoản)</label>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="btnUserSave">Lưu tài khoản</button>
+        <button class="btn" id="btnUserGen">Tạo mật khẩu ngẫu nhiên</button>
+        <button class="btn" id="btnUserNew">Làm mới</button>
+      </div>
+      <div class="err" id="uMsg"></div>
     </div>
   </div>
 </section>
@@ -310,6 +342,24 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:24px 10px 40p
   <span>Công cụ phục vụ giảng dạy và nghiên cứu. Kết quả chỉ mang tính tham khảo.</span>
 </footer>
 <div id="printArea"></div>
+<div class="overlay" id="loginBox"><div class="modal">
+  <div style="display:flex;align-items:center;gap:10px"><span class="logo" style="background:var(--navy);color:#fff">ACS</span><h2>Đăng nhập</h2></div>
+  <div class="hint">Hệ thống kiểm tra trùng lặp văn bản – Trường ĐH Giao thông Vận tải</div>
+  <label class="f">Tên đăng nhập<input type="text" id="lgUser" autocomplete="username"></label>
+  <label class="f">Mật khẩu<input type="password" id="lgPass" autocomplete="current-password"></label>
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="lgRemember" checked> Ghi nhớ đăng nhập trên máy này (30 ngày)</label>
+  <div class="err" id="lgErr"></div>
+  <button class="btn primary" id="btnLogin" style="width:100%;margin-top:4px">Đăng nhập</button>
+  <div class="hint" style="margin-top:10px">Chưa có tài khoản? Liên hệ quản trị viên hệ thống.</div>
+</div></div>
+<div class="overlay" id="pwdBox"><div class="modal">
+  <h2>Đổi mật khẩu</h2>
+  <label class="f">Mật khẩu hiện tại<input type="password" id="pwOld" autocomplete="current-password"></label>
+  <label class="f">Mật khẩu mới (≥ 6 ký tự)<input type="password" id="pwNew" autocomplete="new-password"></label>
+  <label class="f">Nhập lại mật khẩu mới<input type="password" id="pwNew2" autocomplete="new-password"></label>
+  <div class="err" id="pwErr"></div>
+  <div class="row"><button class="btn primary" id="btnPwdSave">Lưu</button><button class="btn" id="btnPwdCancel">Huỷ</button></div>
+</div></div>
 
 <script>
 'use strict';
@@ -326,7 +376,10 @@ const store = {
   set(k, v) { try { localStorage.setItem('acs_' + k, JSON.stringify(v)); } catch (e) {} },
   del(k) { try { localStorage.removeItem('acs_' + k); } catch (e) {} }
 };
-const cfg = { url: store.get('url', ''), key: store.get('key', ''), admin: false };
+/* ===== CẤU HÌNH MÁY CHỦ – điền một lần, app tự kết nối khi mở ===== */
+const API_URL = 'https://script.google.com/macros/s/AKfycbxwnKkNnKVNWFcoKmhW2cvcnumxZfDSj99LKeem4BAkr_kVMVlWnATyXni0cdoi07Op9w/exec';   // URL ứng dụng web Apps Script, kết thúc bằng /exec
+/* ==================================================================== */
+const cfg = { url: /^https:\/\/script\.google\.com\//.test(API_URL) ? API_URL : '', token: store.get('token', '') || (sessionStorage.getItem('acs_token') || ''), user: null, admin: false };
 
 /* ---------------- Tabs ---------------- */
 $$('#nav button').forEach(b => b.onclick = () => {
@@ -334,32 +387,120 @@ $$('#nav button').forEach(b => b.onclick = () => {
   $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   if (b.dataset.tab === 'repo' && cfg.url && !repoLoaded) loadRepo();
   if (b.dataset.tab === 'history' && cfg.url) loadHistory();
+  if (b.dataset.tab === 'users' && cfg.admin) loadUsers();
 });
 
 /* ---------------- API ---------------- */
 async function api(action, data) {
-  if (!cfg.url) throw new Error('Chưa cấu hình URL máy chủ (tab Cài đặt)');
-  const r = await fetch(cfg.url, { method: 'POST', body: JSON.stringify({ action, key: cfg.key, data: data || {} }) });
+  if (!cfg.url) throw new Error('Chưa khai báo API_URL trong mã nguồn');
+  const r = await fetch(cfg.url, { method: 'POST', body: JSON.stringify({ action, token: cfg.token, data: data || {} }) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const j = await r.json();
-  if (!j.ok) throw new Error(j.error || 'Lỗi máy chủ');
+  if (!j.ok) {
+    if (j.auth) { setToken('', false); showLogin(j.error); }
+    throw new Error(j.error || 'Lỗi máy chủ');
+  }
   return j;
 }
 function setConn(state, text) { const c = $('#conn'); c.className = 'conn ' + (state ? 'on' : state === false ? 'off' : ''); c.textContent = text; }
-async function testConn(silent) {
-  if (!cfg.url) { setConn(null, 'Chế độ cục bộ (chưa có máy chủ)'); return false; }
-  try {
-    const j = await api('ping');
-    cfg.admin = j.admin;
-    setConn(true, `Đã kết nối · ${j.stats.documents} tài liệu trong kho${j.admin ? ' · Quản trị' : ''}`);
-    if (!silent) $('#connMsg').textContent = '✓ Kết nối thành công';
-    return true;
-  } catch (e) {
-    setConn(false, 'Lỗi kết nối máy chủ');
-    if (!silent) $('#connMsg').textContent = '✗ ' + e.message;
-    return false;
-  }
+function setToken(t, remember) {
+  cfg.token = t;
+  try { sessionStorage.setItem('acs_token', t); } catch (e) {}
+  if (remember && t) store.set('token', t); else store.del('token');
 }
+function setUser(u, stats) {
+  cfg.user = u; cfg.admin = !!u && u.role === 'admin';
+  $('#userbox').style.display = u ? 'flex' : 'none';
+  $('#uName').textContent = u ? '👤 ' + (u.fullName || u.username) + (cfg.admin ? ' (quản trị)' : '') : '';
+  $('#navUsers').style.display = cfg.admin ? '' : 'none';
+  if (stats) setConn(true, `Đã kết nối · ${stats.documents} tài liệu trong kho`);
+  if (repoDocs.length) renderRepo();
+}
+function showLogin(msg) {
+  $('#loginBox').classList.add('show'); $('#lgErr').textContent = msg || '';
+  setTimeout(() => $('#lgUser').focus(), 50);
+}
+async function doLogin() {
+  const username = $('#lgUser').value.trim(), password = $('#lgPass').value;
+  if (!username || !password) { $('#lgErr').textContent = 'Nhập tên đăng nhập và mật khẩu'; return; }
+  $('#btnLogin').disabled = true; $('#lgErr').textContent = 'Đang đăng nhập...';
+  try {
+    const j = await api('login', { username, password });
+    setToken(j.token, $('#lgRemember').checked);
+    setUser(j.user, j.stats);
+    $('#loginBox').classList.remove('show'); $('#lgPass').value = '';
+  } catch (e) { $('#lgErr').textContent = e.message; }
+  finally { $('#btnLogin').disabled = false; }
+}
+$('#btnLogin').onclick = doLogin;
+$('#lgPass').onkeydown = e => { if (e.key === 'Enter') doLogin(); };
+$('#lgUser').onkeydown = e => { if (e.key === 'Enter') $('#lgPass').focus(); };
+$('#btnLogout').onclick = async () => {
+  try { await api('logout'); } catch (e) {}
+  setToken('', false); setUser(null); setConn(null, 'Đã đăng xuất'); showLogin();
+};
+$('#btnPwd').onclick = () => { ['pwOld', 'pwNew', 'pwNew2'].forEach(i => $('#' + i).value = ''); $('#pwErr').textContent = ''; $('#pwdBox').classList.add('show'); };
+$('#btnPwdCancel').onclick = () => $('#pwdBox').classList.remove('show');
+$('#btnPwdSave').onclick = async () => {
+  if ($('#pwNew').value !== $('#pwNew2').value) { $('#pwErr').textContent = 'Hai lần nhập mật khẩu mới không khớp'; return; }
+  try { await api('changePassword', { oldPassword: $('#pwOld').value, newPassword: $('#pwNew').value }); $('#pwdBox').classList.remove('show'); alert('Đã đổi mật khẩu.'); }
+  catch (e) { $('#pwErr').textContent = e.message; }
+};
+async function testConn() {
+  if (!cfg.url) { setConn(null, 'Chế độ cục bộ (chưa khai báo máy chủ)'); return false; }
+  if (!cfg.token) { setConn(null, 'Chưa đăng nhập'); showLogin(); return false; }
+  try { const j = await api('ping'); setUser(j.user, j.stats); return true; }
+  catch (e) { if (!$('#loginBox').classList.contains('show')) setConn(false, 'Lỗi kết nối máy chủ: ' + e.message); return false; }
+}
+
+/* ---------------- Quản lý tài khoản ---------------- */
+let usersData = [];
+async function loadUsers() {
+  try { usersData = (await api('listUsers')).users; renderUsers(); }
+  catch (e) { $('#userTbl tbody').innerHTML = `<tr><td colspan=7>${esc(e.message)}</td></tr>`; }
+}
+function renderUsers() {
+  $('#userCount').textContent = usersData.length;
+  $('#userTbl tbody').innerHTML = usersData.map((u, i) => `<tr>
+    <td><b>${esc(u.username)}</b></td><td>${esc(u.fullName)}</td>
+    <td>${u.role === 'admin' ? '<span class="pill" style="background:#17325c;color:#fff">Quản trị</span>' : '<span class="pill">Người dùng</span>'}</td>
+    <td>${u.active ? '<span style="color:var(--ok)">● Hoạt động</span>' : '<span style="color:var(--bad)">● Đã khoá</span>'}</td>
+    <td>${esc(u.note)}</td><td class="hint">${u.lastLogin ? new Date(u.lastLogin).toLocaleString('vi') : 'Chưa đăng nhập'}</td>
+    <td style="white-space:nowrap"><button class="btn sm" data-ue="${i}">Sửa</button> <button class="btn sm" data-ud="${i}">Xoá</button></td></tr>`).join('');
+  $$('#userTbl [data-ue]').forEach(b => b.onclick = () => editUser(usersData[+b.dataset.ue]));
+  $$('#userTbl [data-ud]').forEach(b => b.onclick = async () => {
+    const u = usersData[+b.dataset.ud];
+    if (!confirm('Xoá tài khoản "' + u.username + '"? (Nếu chỉ muốn tạm ngừng, hãy dùng Sửa → bỏ tick Kích hoạt)')) return;
+    try { await api('deleteUser', { username: u.username }); loadUsers(); } catch (e) { alert(e.message); }
+  });
+}
+function editUser(u) {
+  $('#uFormTitle').textContent = u ? 'Sửa tài khoản: ' + u.username : 'Tạo tài khoản mới';
+  $('#uUser').value = u ? u.username : ''; $('#uUser').disabled = !!u;
+  $('#uPass').value = ''; $('#uPwHint').textContent = u ? '(để trống = giữ nguyên)' : '*';
+  $('#uFull').value = u ? u.fullName || '' : ''; $('#uEmail').value = u ? u.email || '' : '';
+  $('#uRole').value = u ? u.role : 'user'; $('#uNote').value = u ? u.note || '' : '';
+  $('#uActive').checked = u ? u.active : true; $('#uMsg').textContent = '';
+}
+$('#btnUserNew').onclick = () => editUser(null);
+$('#btnUsers').onclick = loadUsers;
+$('#btnUserGen').onclick = () => {
+  const c = 'abcdefghjkmnpqrstuvwxyz23456789'; let p = '';
+  const r = new Uint32Array(8); crypto.getRandomValues(r); r.forEach(x => p += c[x % c.length]);
+  $('#uPass').value = p;
+};
+$('#btnUserSave').onclick = async () => {
+  const d = { username: $('#uUser').value.trim(), password: $('#uPass').value.trim(), fullName: $('#uFull').value.trim(), email: $('#uEmail').value.trim(),
+    role: $('#uRole').value, note: $('#uNote').value.trim(), active: $('#uActive').checked };
+  $('#uMsg').style.color = ''; $('#uMsg').textContent = 'Đang lưu...';
+  try {
+    const j = await api('saveUser', d);
+    $('#uMsg').style.color = 'var(--ok)';
+    $('#uMsg').textContent = (j.created ? '✓ Đã tạo tài khoản ' : '✓ Đã cập nhật ') + d.username + (d.password ? ' — mật khẩu: ' + d.password + ' (hãy gửi cho người dùng)' : '');
+    loadUsers();
+    if (j.created) { $('#uUser').value = ''; $('#uPass').value = ''; $('#uFull').value = ''; $('#uEmail').value = ''; $('#uNote').value = ''; }
+  } catch (e) { $('#uMsg').style.color = ''; $('#uMsg').textContent = '✗ ' + e.message; }
+};
 
 /* ---------------- Settings ---------------- */
 const PARAM_IDS = { k: 'pK', minWords: 'pMin', gapTol: 'pGap', minSourcePct: 'pMinPct', nQueries: 'pQ', nCand: 'pCand' };
@@ -379,18 +520,11 @@ function getParams() {
 }
 $$('#tab-settings input').forEach(i => i.addEventListener('change', () => { if (i.id.startsWith('p')) getParams(); }));
 $('#btnParamReset').onclick = () => { store.del('params'); location.reload(); };
-$('#cfgUrl').value = cfg.url; $('#cfgKey').value = cfg.key;
-$('#btnConn').onclick = async () => {
-  cfg.url = $('#cfgUrl').value.trim(); cfg.key = $('#cfgKey').value.trim();
-  if ($('#cfgRemember').checked) { store.set('url', cfg.url); store.set('key', cfg.key); } else { store.del('url'); store.del('key'); }
-  $('#connMsg').textContent = 'Đang kiểm tra...';
-  await testConn(false); updateScope();
-};
 function updateScope() {
   const on = !!cfg.url;
   ['sRepo','sWiki','sWikiBoth','sOA','sBrave','oSave','oSaveReport','bRepo','bSave'].forEach(id => { $('#' + id).disabled = !on; });
   $('#sUrls').disabled = !on;
-  $('#checkHint').textContent = on ? '' : 'Chế độ cục bộ: chỉ so với tệp nguồn tải lên. Cấu hình máy chủ để dùng kho & web.';
+  $('#checkHint').textContent = on ? '' : 'Chế độ cục bộ: chỉ so với tệp nguồn tải lên. Chưa khai báo API_URL trong mã nguồn.';
 }
 
 /* ---------------- Đọc tệp ---------------- */
@@ -741,7 +875,7 @@ $('#btnImport').onclick = async () => {
     prog(rp, (i + 1) / repoQueue.length * 100);
   }
   L.innerHTML = `<b>Đã nạp ${ok} · trùng ${dup} · lỗi ${err}</b>` + L.innerHTML;
-  repoQueue = []; setTimeout(() => prog(rp, null), 800); loadRepo(); testConn(true);
+  repoQueue = []; setTimeout(() => prog(rp, null), 800); loadRepo(); testConn();
 };
 async function loadRepo() {
   if (!cfg.url) return;
@@ -756,7 +890,7 @@ function renderRepo() {
     <td>${cfg.admin ? `<button class="btn sm" data-del="${esc(d.id)}">Xoá</button>` : ''}</td></tr>`).join('');
   $$('#repoTbl [data-del]').forEach(b => b.onclick = async () => {
     if (!confirm('Xoá vĩnh viễn tài liệu ' + b.dataset.del + ' khỏi kho?')) return;
-    try { await api('deleteDocument', { id: b.dataset.del }); loadRepo(); testConn(true); } catch (e) { alert(e.message); }
+    try { await api('deleteDocument', { id: b.dataset.del }); loadRepo(); testConn(); } catch (e) { alert(e.message); }
   });
 }
 $('#repoSearch').oninput = renderRepo;
@@ -766,20 +900,20 @@ $('#btnRepoLoad').onclick = loadRepo;
 let histData = [];
 async function loadHistory() {
   try { histData = (await api('listReports', { limit: 500 })).reports; renderHist(); }
-  catch (e) { $('#histTbl tbody').innerHTML = `<tr><td colspan=7>${esc(e.message)}</td></tr>`; }
+  catch (e) { $('#histTbl tbody').innerHTML = `<tr><td colspan=8>${esc(e.message)}</td></tr>`; }
 }
 function renderHist() {
   const q = $('#histSearch').value.toLowerCase();
-  $('#histTbl tbody').innerHTML = histData.filter(r => !q || [r.title, r.author, r.group].join(' ').toLowerCase().includes(q)).map(r => `<tr>
+  $('#histTbl tbody').innerHTML = histData.filter(r => !q || [r.title, r.author, r.group, r.by].join(' ').toLowerCase().includes(q)).map(r => `<tr>
     <td>${r.createdAt ? new Date(r.createdAt).toLocaleString('vi') : ''}</td><td>${esc(r.title)}</td><td>${esc(r.author)}</td><td>${esc(r.group)}</td>
     <td><span class="lvl" style="background:${level(+r.similarity)}">${(+r.similarity).toFixed(1)}%</span></td><td>${r.words}</td>
-    <td class="hint">${(r.top || []).slice(0, 3).map(s => esc(s.t) + ' (' + s.p + '%)').join('<br>')}</td></tr>`).join('');
+    <td class="hint">${(r.top || []).slice(0, 3).map(s => esc(s.t) + ' (' + s.p + '%)').join('<br>')}</td><td>${esc(r.by || '')}</td></tr>`).join('');
 }
 $('#histSearch').oninput = renderHist;
 $('#btnHist').onclick = loadHistory;
 
 /* ---------------- Khởi động ---------------- */
-loadParams(); updateScope(); testConn(true);
+loadParams(); updateScope(); testConn();
 </script>
 </body>
 </html>
