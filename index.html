@@ -1,1 +1,1007 @@
-<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ASC Online</title><style>*{box-sizing:border-box}body{margin:0;background:#edf2f8;color:#20334c;font:15px system-ui}header{background:#142e50;color:white;padding:26px max(20px,calc((100vw - 1100px)/2))}header h1{margin:0}main{max-width:1100px;margin:20px auto;padding:0 16px}section{background:white;border:1px solid #d8e1ec;border-radius:12px;padding:20px;margin:14px 0}h2{font-size:18px;margin-top:0}input,textarea,select{font:inherit;padding:10px;border:1px solid #bdcbdc;border-radius:6px;max-width:100%}input:not([type=file]):not([type=checkbox]),textarea{width:100%}textarea{min-height:210px}label{display:block;margin:10px 0}button{background:#235b96;color:white;border:0;border-radius:7px;padding:12px 20px;font:inherit;cursor:pointer}button:disabled{opacity:.5}small,p.note{color:#576980}#preview{white-space:pre-wrap;line-height:1.9;overflow-wrap:anywhere}mark{background:#ffd88b}a{color:#235b96}li{margin:12px 0}#status{white-space:pre-wrap} .score{font-size:36px;font-weight:bold} .cols{display:grid;grid-template-columns:2fr 1fr;gap:20px}@media(max-width:700px){.cols{display:block}}</style><header><h1>ASC Online</h1>Academic Similarity Checker · 1.0</header><main><section><h2>01 · Kết nối dịch vụ</h2><label>URL Google Apps Script<input id="url" placeholder="https://script.google.com/macros/s/.../exec"></label><label>Mã truy cập<input id="token" type="password" autocomplete="off"></label><small>Không lưu khóa API trong GitHub. Chỉ dùng cho cá nhân hoặc nhóm tin cậy.</small></section><section><h2>02 · Tài liệu</h2><input type="file" id="file" accept=".txt,.docx,.pdf"><p><textarea id="doc" placeholder="Dán nội dung hoặc tải tài liệu lên"></textarea></p><label><input type="checkbox" id="refs" checked> Bỏ phần tài liệu tham khảo cuối bài</label><label>Số truy vấn tối đa <select id="budget"><option>5</option><option selected>10</option><option>20</option></select></label><label><input type="checkbox" id="consent"> Tôi đồng ý gửi các cụm từ mẫu (8 từ) qua Google Apps Script và dịch vụ tìm kiếm bên ngoài; không dùng với tài liệu mật.</label><button id="run">Kiểm tra trực tuyến</button> <button id="demo">Thử dữ liệu mẫu (offline)</button><p id="status" role="status"></p></section><section id="result" hidden><h2>03 · Báo cáo tương đồng</h2><div class="score" id="score"></div><p id="detail"></p><p class="note">Chỉ tính trùng nguyên văn được xác minh trong đoạn trích/tóm tắt truy xuất được. Không phải tỷ lệ đạo văn hay kết quả Turnitin. 0% không chứng minh tài liệu nguyên gốc.</p><div class="cols"><div><h2>Văn bản</h2><div id="preview"></div></div><div><h2>Nguồn xác minh</h2><ol id="sources"></ol><h2>Nguồn ứng viên chưa xác minh</h2><ol id="candidates"></ol></div></div><button onclick="window.print()">In / Lưu PDF</button></section></main><script type="module" src="app.js"></script></html>
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACS – Hệ thống kiểm tra trùng lặp văn bản</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="acs-core.js"></script>
+<style>
+:root{
+  --ink:#16202e; --ink2:#4a5668; --muted:#7b8696; --line:#e2e6ec; --bg:#f4f6f9; --card:#fff;
+  --navy:#17325c; --navy2:#22457c; --accent:#c8553d; --ok:#2e7d4f; --warn:#c58a12; --bad:#b83a2e;
+  --r:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Be Vietnam Pro',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:14px;line-height:1.5}
+button,input,select,textarea{font:inherit}
+header{background:var(--navy);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:16px}
+.logo{font-weight:700;font-size:22px;letter-spacing:.5px;background:#fff;color:var(--navy);border-radius:8px;padding:2px 10px}
+header h1{font-size:17px;font-weight:600;margin:0}
+header small{display:block;opacity:.75;font-weight:400;font-size:12px}
+.conn{margin-left:auto;font-size:12px;padding:4px 10px;border-radius:20px;background:rgba(255,255,255,.12)}
+.conn.on{background:#2e7d4f}.conn.off{background:#8a3b31}
+nav{background:#fff;border-bottom:1px solid var(--line);display:flex;gap:2px;padding:0 20px;overflow-x:auto}
+nav button{border:0;background:none;padding:12px 16px;cursor:pointer;color:var(--ink2);font-weight:500;border-bottom:3px solid transparent;white-space:nowrap}
+nav button.active{color:var(--navy);border-bottom-color:var(--accent)}
+main{max-width:1400px;margin:0 auto;padding:20px}
+.tab{display:none}.tab.active{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 12px;color:var(--navy)}
+.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+label.f{display:flex;flex-direction:column;font-size:12px;color:var(--ink2);gap:4px}
+input[type=text],input[type=password],input[type=number],input[type=url],select,textarea{border:1px solid #cfd5de;border-radius:7px;padding:8px 10px;background:#fff;color:var(--ink);width:100%}
+textarea{resize:vertical}
+.chk{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}
+.btn{border:0;border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:600;background:#e7ebf1;color:var(--ink)}
+.btn.primary{background:var(--accent);color:#fff}.btn.primary:hover{filter:brightness(1.05)}
+.btn.navy{background:var(--navy);color:#fff}
+.btn.sm{padding:5px 10px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.drop{border:2px dashed #b9c3d1;border-radius:var(--r);padding:22px;text-align:center;color:var(--ink2);cursor:pointer;background:#fafbfd;transition:.15s}
+.drop.hover{border-color:var(--accent);background:#fff6f3}
+.drop b{color:var(--navy)}
+.hint{font-size:12px;color:var(--muted)}
+.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:12px;background:#eef1f6;color:var(--ink2)}
+#log{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#0f1724;color:#cfe3ff;border-radius:8px;padding:10px;max-height:160px;overflow:auto;white-space:pre-wrap;display:none}
+/* Báo cáo */
+.summary{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.ring{--p:0;--c:var(--ok);width:120px;height:120px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),#e9edf2 0);display:grid;place-items:center;flex:none}
+.ring div{width:92px;height:92px;border-radius:50%;background:#fff;display:grid;place-items:center;text-align:center}
+.ring b{font-size:26px;line-height:1}.ring span{font-size:11px;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;flex:1}
+.stat{background:#f6f8fb;border-radius:8px;padding:8px 12px}.stat b{display:block;font-size:17px}.stat span{font-size:11px;color:var(--muted)}
+.report{display:grid;grid-template-columns:1fr 420px;gap:16px;align-items:start}
+.doc{font-family:'Source Serif 4',Georgia,serif;font-size:15.5px;line-height:1.75;white-space:pre-wrap;word-wrap:break-word;max-height:78vh;overflow:auto;padding:22px 26px}
+.doc mark{border-radius:3px;padding:1px 0;cursor:pointer;background:var(--hl);box-shadow:inset 0 -2px 0 var(--hc)}
+.doc mark sup{font-family:'Be Vietnam Pro';font-size:9px;font-weight:700;color:#fff;background:var(--hc);border-radius:3px;padding:0 3px;margin-right:2px}
+.doc mark.dim{background:transparent;box-shadow:none}.doc mark.dim sup{opacity:.25}
+.doc mark.focus{outline:2px solid var(--hc)}
+.doc .ex-bib{color:#9aa3af}.doc .ex-q{color:#5f6b7a;background:#f1f3f6}
+.srcs{position:sticky;top:10px;max-height:85vh;overflow:auto}
+.src{display:grid;grid-template-columns:30px 1fr auto;gap:8px;padding:9px 6px;border-bottom:1px solid var(--line);align-items:start;cursor:pointer;border-radius:6px}
+.src:hover{background:#f6f8fb}.src.sel{background:#fff4ef}
+.src .no{width:26px;height:26px;border-radius:6px;color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px}
+.src .t{font-size:13px;font-weight:500;word-break:break-word}.src .m{font-size:11px;color:var(--muted)}
+.src .pc{font-weight:700;font-size:15px;text-align:right}
+.src.off{opacity:.45}.src.off .t{text-decoration:line-through}
+.cmp{display:none;margin-top:12px;border-top:2px solid var(--line);padding-top:12px}
+.cmp h3{font-size:12px;margin:8px 0 4px;color:var(--ink2);text-transform:uppercase;letter-spacing:.4px}
+.cmp .box{font-family:'Source Serif 4',Georgia,serif;font-size:14px;background:#f8f9fb;border-radius:8px;padding:10px;max-height:200px;overflow:auto}
+.cmp .box em{font-style:normal;background:#ffe3a6}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{background:#f3f5f9;font-weight:600;color:var(--ink2);position:sticky;top:0}
+.lvl{font-weight:700;padding:2px 8px;border-radius:12px;color:#fff;font-size:12px}
+.matrix td,.matrix th{text-align:center;padding:4px;font-size:11px;min-width:42px}
+.matrix td.c{cursor:pointer}.matrix th.rh{text-align:left;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tblwrap{max-height:60vh;overflow:auto}
+.prog{height:6px;background:#e9edf2;border-radius:4px;overflow:hidden;margin:8px 0}.prog div{height:100%;background:var(--accent);width:0;transition:.2s}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:24px 10px 40px;line-height:1.7}
+.note{background:#fff8e6;border:1px solid #f1dca6;border-radius:8px;padding:10px 12px;font-size:13px;color:#6b5414}
+#printArea{display:none}
+.overlay{position:fixed;inset:0;background:rgba(15,25,40,.55);display:none;place-items:center;z-index:50}
+.overlay.show{display:grid}
+.modal{background:#fff;border-radius:14px;padding:26px 28px;width:min(380px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.modal h2{margin:0 0 4px;color:var(--navy);font-size:18px}
+.modal .f{margin-top:12px}
+.err{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px}
+.userbox{display:flex;align-items:center;gap:8px;font-size:13px}
+.userbox button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
+.userbox button:hover{background:rgba(255,255,255,.25)}
+@media (max-width:1000px){.grid2,.report{grid-template-columns:1fr}.srcs{position:static}}
+@media print{
+  body{background:#fff}
+  header,nav,main,footer{display:none!important}
+  #printArea{display:block}
+  #printArea .doc{max-height:none;overflow:visible;padding:0;font-size:12pt}
+  #printArea .doc mark{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .src .no,.ring,.lvl{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .wm{position:fixed;top:45%;left:0;right:0;text-align:center;font-size:64px;color:rgba(23,50,92,.06);transform:rotate(-30deg);z-index:-1;font-weight:700}
+  .pfoot{position:fixed;bottom:0;left:0;right:0;font-size:9pt;color:#777;text-align:center;border-top:1px solid #ddd;padding-top:4px}
+  .pagebreak{page-break-before:always}
+  @page{margin:16mm 14mm 18mm}
+}
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">ACS</span>
+  <h1>Hệ thống kiểm tra trùng lặp văn bản<small>Academic Check System – phiên bản tuỳ biến · Trường Đại học Giao thông Vận tải</small></h1>
+  <span id="conn" class="conn">Đang kết nối...</span>
+  <span class="userbox" id="userbox" style="display:none"><span id="uName"></span><button id="btnPwd">Đổi mật khẩu</button><button id="btnLogout">Đăng xuất</button></span>
+</header>
+<nav id="nav">
+  <button data-tab="check" class="active">① Kiểm tra bài</button>
+  <button data-tab="batch">② So chéo cả lớp</button>
+  <button data-tab="repo">③ Kho tài liệu</button>
+  <button data-tab="history">④ Lịch sử báo cáo</button>
+  <button data-tab="settings">⚙ Tham số</button>
+  <button data-tab="users" id="navUsers" style="display:none">👤 Tài khoản</button>
+  <button data-tab="help">? Hướng dẫn</button>
+</nav>
+
+<main>
+<!-- ============ KIỂM TRA ============ -->
+<section id="tab-check" class="tab active">
+  <div class="grid2">
+    <div class="card">
+      <h2>1. Bài cần kiểm tra</h2>
+      <div class="drop" id="dropMain"><b>Kéo thả tệp vào đây</b> hoặc bấm để chọn<br><span class="hint">.docx · .pdf · .txt — hoặc dán văn bản vào ô bên dưới</span></div>
+      <input type="file" id="fileMain" accept=".docx,.pdf,.txt,.md" hidden>
+      <div id="mainInfo" class="hint" style="margin:6px 0"></div>
+      <textarea id="mainText" rows="7" placeholder="Hoặc dán nội dung văn bản vào đây..."></textarea>
+      <div class="fields" style="margin-top:10px">
+        <label class="f">Tiêu đề<input type="text" id="mTitle"></label>
+        <label class="f">Tác giả / Sinh viên<input type="text" id="mAuthor"></label>
+        <label class="f">Lớp / Nhóm<input type="text" id="mGroup"></label>
+        <label class="f">Học phần / Loại bài<input type="text" id="mCourse"></label>
+        <label class="f">Năm<input type="text" id="mYear"></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>2. Phạm vi so sánh</h2>
+      <div style="display:flex;flex-direction:column;gap:7px">
+        <label class="chk"><input type="checkbox" id="sRepo" checked> Kho tài liệu nội bộ (Google Sheet/Drive)</label>
+        <label class="chk"><input type="checkbox" id="sWiki" checked> Wikipedia (theo ngôn ngữ của bài)</label>
+        <label class="chk" style="padding-left:24px"><input type="checkbox" id="sWikiBoth"> Tra cả Wikipedia ngôn ngữ còn lại</label>
+        <label class="chk"><input type="checkbox" id="sOA" checked> OpenAlex – tóm tắt bài báo khoa học (~250 triệu công trình)</label>
+        <div style="background:#f3f7ff;border:1px solid #d6e2f5;border-radius:8px;padding:8px 10px">
+          <label class="chk"><input type="checkbox" id="sNet" disabled> <b>🌐 Quét toàn bộ Internet</b>&nbsp;<span class="hint" id="netEngine"></span></label>
+          <div class="row" style="margin-top:6px;padding-left:24px">
+            <span class="hint">Mức quét:</span>
+            <select id="sDepth" style="width:auto;padding:4px 8px">
+              <option value="15">Nhanh – 15 cụm câu</option>
+              <option value="30" selected>Chuẩn – 30 cụm câu</option>
+              <option value="60">Sâu – 60 cụm câu</option>
+              <option value="0">Toàn bài – mọi cụm câu (tốn nhiều lượt)</option>
+            </select>
+            <span class="hint" id="netCost"></span>
+          </div>
+        </div>
+      </div>
+      <label class="f" style="margin-top:10px">Danh sách URL nghi ngờ (mỗi dòng một địa chỉ)<textarea id="sUrls" rows="3" placeholder="https://..."></textarea></label>
+      <div style="margin-top:10px">
+        <div class="drop" id="dropRef" style="padding:12px"><b>Thêm tệp nguồn so sánh</b> (giáo trình, bài mẫu, luận văn cũ...)<br><span class="hint">Chỉ dùng cho lần kiểm tra này, không lưu</span></div>
+        <input type="file" id="fileRef" accept=".docx,.pdf,.txt,.md" multiple hidden>
+        <div id="refList" class="hint"></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:12px">
+        <label class="chk"><input type="checkbox" id="oSave"> Lưu bài này vào kho sau khi kiểm tra</label>
+        <label class="chk"><input type="checkbox" id="oSaveReport" checked> Lưu tóm tắt báo cáo vào lịch sử</label>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn primary" id="btnCheck">▶ Kiểm tra trùng lặp</button>
+        <span class="hint" id="checkHint"></span>
+      </div>
+      <div class="prog" id="prog" style="display:none"><div></div></div>
+      <div id="log"></div>
+    </div>
+  </div>
+
+  <div id="reportWrap" style="display:none">
+    <div class="card">
+      <div class="summary">
+        <div class="ring" id="ring"><div><b id="simPct">0%</b><span>Chỉ số tương đồng</span></div></div>
+        <div style="flex:1;min-width:260px">
+          <div style="font-size:16px;font-weight:600" id="rTitle"></div>
+          <div class="hint" id="rMeta"></div>
+          <div class="stats" style="margin-top:10px" id="rStats"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button class="btn navy" id="btnPrint">🖨 In / Lưu PDF</button>
+          <button class="btn" id="btnJson">⬇ Xuất JSON</button>
+          <button class="btn" id="btnTxt">⬇ Xuất danh sách nguồn (CSV)</button>
+        </div>
+      </div>
+    </div>
+    <div class="report">
+      <div class="card doc" id="docView"></div>
+      <div class="card srcs">
+        <h2>Nguồn trùng lặp <span class="hint">(bấm để lọc · bỏ tick để loại nguồn)</span></h2>
+        <div class="row" style="margin-bottom:6px">
+          <button class="btn sm" id="btnAllSrc">Hiện tất cả</button>
+          <label class="chk"><input type="checkbox" id="vQuote"> Tô trích dẫn bị loại trừ</label>
+        </div>
+        <div id="srcList"></div>
+        <div class="cmp" id="cmp">
+          <div class="row"><b id="cmpTitle" style="font-size:13px"></b><button class="btn sm" style="margin-left:auto" id="cmpClose">✕</button></div>
+          <h3>Trong bài kiểm tra</h3><div class="box" id="cmpA"></div>
+          <h3>Trong nguồn</h3><div class="box" id="cmpB"></div>
+          <div id="cmpLink" class="hint" style="margin-top:6px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SO CHÉO ============ -->
+<section id="tab-batch" class="tab">
+  <div class="card">
+    <h2>So chéo bài nộp trong một lớp / nhóm (phát hiện chép bài của nhau)</h2>
+    <div class="drop" id="dropBatch"><b>Kéo thả nhiều tệp bài nộp</b> hoặc bấm để chọn<br><span class="hint">Tên tệp nên có dạng MSSV_HoTen.docx để dễ nhận diện</span></div>
+    <input type="file" id="fileBatch" accept=".docx,.pdf,.txt,.md" multiple hidden>
+    <div class="row" style="margin-top:10px">
+      <label class="f" style="width:200px">Lớp / Nhóm<input type="text" id="bGroup"></label>
+      <label class="f" style="width:200px">Học phần<input type="text" id="bCourse"></label>
+      <label class="f" style="width:120px">Ngưỡng cảnh báo (%)<input type="number" id="bThr" value="20" min="1" max="100"></label>
+      <label class="chk"><input type="checkbox" id="bRepo"> Đồng thời so với kho nội bộ</label>
+      <label class="chk"><input type="checkbox" id="bSave"> Lưu tất cả bài vào kho</label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn primary" id="btnBatch">▶ So chéo</button>
+      <button class="btn" id="btnBatchClear">Xoá danh sách</button>
+      <span class="hint" id="batchInfo"></span>
+    </div>
+    <div class="prog" id="bprog" style="display:none"><div></div></div>
+  </div>
+  <div id="batchOut"></div>
+</section>
+
+<!-- ============ KHO ============ -->
+<section id="tab-repo" class="tab">
+  <div class="card">
+    <h2>Nạp tài liệu vào kho (xây dựng cơ sở dữ liệu riêng)</h2>
+    <p class="hint" style="margin-top:0">Nạp luận văn, đồ án, báo cáo, giáo trình, bài báo của trường các năm trước. Kho càng lớn, khả năng phát hiện càng cao – đây là cách bù cho việc không có cơ sở dữ liệu như Turnitin.</p>
+    <div class="drop" id="dropRepo"><b>Kéo thả nhiều tệp</b> để nạp vào kho</div>
+    <input type="file" id="fileRepo" accept=".docx,.pdf,.txt,.md" multiple hidden>
+    <div class="row" style="margin-top:10px">
+      <label class="f" style="width:200px">Lớp / Nhóm<input type="text" id="rpGroup"></label>
+      <label class="f" style="width:200px">Học phần / Loại tài liệu<input type="text" id="rpCourse"></label>
+      <label class="f" style="width:100px">Năm<input type="text" id="rpYear"></label>
+      <label class="f" style="width:240px">Tác giả (để trống = lấy từ tên tệp)<input type="text" id="rpAuthor"></label>
+      <button class="btn primary" id="btnImport" style="align-self:flex-end">⬆ Nạp vào kho</button>
+    </div>
+    <div class="prog" id="rprog" style="display:none"><div></div></div>
+    <div id="importLog" class="hint"></div>
+  </div>
+  <div class="card">
+    <div class="row"><h2 style="margin:0">Tài liệu trong kho <span id="repoCount" class="pill"></span></h2>
+      <input type="text" id="repoSearch" placeholder="Tìm theo tiêu đề, tác giả, lớp..." style="max-width:300px;margin-left:auto">
+      <button class="btn" id="btnRepoLoad">↻ Tải lại</button></div>
+    <div class="tblwrap" style="margin-top:10px"><table id="repoTbl"><thead><tr><th>Mã</th><th>Tiêu đề</th><th>Tác giả</th><th>Lớp/Nhóm</th><th>Học phần</th><th>Năm</th><th>Số từ</th><th>Ngày nạp</th><th></th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<!-- ============ LỊCH SỬ ============ -->
+<section id="tab-history" class="tab">
+  <div class="card">
+    <div class="row"><h2 style="margin:0">Lịch sử báo cáo</h2>
+      <input type="text" id="histSearch" placeholder="Lọc..." style="max-width:300px;margin-left:auto">
+      <button class="btn" id="btnHist">↻ Tải lại</button></div>
+    <div class="tblwrap" style="margin-top:10px"><table id="histTbl"><thead><tr><th>Thời gian</th><th>Tiêu đề</th><th>Tác giả</th><th>Lớp</th><th>Tương đồng</th><th>Số từ</th><th>Nguồn chính</th><th>Người kiểm tra</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<!-- ============ CÀI ĐẶT ============ -->
+<section id="tab-settings" class="tab">
+  <div style="max-width:760px">
+    <div class="card" id="searchCfgCard" style="display:none">
+      <h2>🌐 Khoá dịch vụ quét Internet <span class="pill">chỉ quản trị viên</span></h2>
+      <p class="hint" style="margin-top:0">Khoá được lưu trên máy chủ (Thuộc tính tập lệnh), không nằm trong mã nguồn trang. Có Serper thì dùng Serper (kết quả Google), không có thì dùng Brave.</p>
+      <div class="fields" style="grid-template-columns:1fr 1fr">
+        <label class="f">Serper API key (Google) – serper.dev<input type="password" id="cfSerper" placeholder="để trống = giữ nguyên"></label>
+        <label class="f">Brave Search API key (dự phòng)<input type="password" id="cfBrave" placeholder="để trống = giữ nguyên"></label>
+        <label class="f">Số cụm tối đa mỗi lần kiểm tra<input type="number" id="cfMaxQ" min="5" max="300" value="60"></label>
+        <label class="f">Email cho OpenAlex (tuỳ chọn)<input type="text" id="cfMail"></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn navy" id="btnCfgSave">Lưu cấu hình</button>
+        <button class="btn" id="btnCfgClear">Xoá khoá Serper</button><span class="hint" id="cfgMsg"></span></div>
+      <div class="hint" id="cfgUsage" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>Tham số thuật toán</h2>
+      <div class="fields">
+        <label class="f">Độ dài cụm so khớp k (từ)<input type="number" id="pK" min="3" max="12" value="5"></label>
+        <label class="f">Bỏ đoạn trùng ngắn hơn (từ)<input type="number" id="pMin" min="3" max="50" value="8"></label>
+        <label class="f">Dung sai sửa chữ (từ)<input type="number" id="pGap" min="0" max="8" value="3"></label>
+        <label class="f">Bỏ nguồn nhỏ hơn (%)<input type="number" id="pMinPct" min="0" max="20" step="0.5" value="0"></label>
+        <label class="f">Số câu tra cứu web<input type="number" id="pQ" min="3" max="20" value="10"></label>
+        <label class="f">Số tài liệu kho tối đa<input type="number" id="pCand" min="5" max="40" value="20"></label>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
+        <label class="chk"><input type="checkbox" id="pStrip" checked> Bỏ dấu tiếng Việt khi so (bắt lỗi xoá dấu để lách)</label>
+        <label class="chk"><input type="checkbox" id="pQuote" checked> Loại trừ trích dẫn trong ngoặc kép “…”</label>
+        <label class="chk"><input type="checkbox" id="pBib" checked> Loại trừ phần Tài liệu tham khảo / References</label>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn" id="btnParamReset">Khôi phục mặc định</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TÀI KHOẢN ============ -->
+<section id="tab-users" class="tab">
+  <div class="grid2">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">Danh sách tài khoản <span id="userCount" class="pill"></span></h2><button class="btn" id="btnUsers" style="margin-left:auto">↻ Tải lại</button></div>
+      <p class="hint">Dữ liệu nằm ở trang tính <b>Users</b> trong Google Sheet. Có thể thêm trực tiếp trên Sheet: gõ mật khẩu dạng chữ thường, hệ thống tự mã hoá ở lần đăng nhập đầu.</p>
+      <div class="tblwrap"><table id="userTbl"><thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Đơn vị / Ghi chú</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2 id="uFormTitle">Tạo tài khoản mới</h2>
+      <div class="fields" style="grid-template-columns:1fr 1fr">
+        <label class="f">Tên đăng nhập *<input type="text" id="uUser" placeholder="vd: nguyenvana" autocomplete="off"></label>
+        <label class="f">Mật khẩu <span id="uPwHint">*</span><input type="text" id="uPass" placeholder="≥ 6 ký tự" autocomplete="off"></label>
+        <label class="f">Họ tên<input type="text" id="uFull"></label>
+        <label class="f">Email<input type="text" id="uEmail"></label>
+        <label class="f">Vai trò<select id="uRole"><option value="user">Người dùng (kiểm tra bài)</option><option value="admin">Quản trị (thêm: xoá kho, quản lý tài khoản)</option></select></label>
+        <label class="f">Đơn vị / Ghi chú<input type="text" id="uNote"></label>
+      </div>
+      <label class="chk" style="margin-top:10px"><input type="checkbox" id="uActive" checked> Kích hoạt (bỏ tick = khoá tài khoản)</label>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="btnUserSave">Lưu tài khoản</button>
+        <button class="btn" id="btnUserGen">Tạo mật khẩu ngẫu nhiên</button>
+        <button class="btn" id="btnUserNew">Làm mới</button>
+      </div>
+      <div class="err" id="uMsg"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HƯỚNG DẪN ============ -->
+<section id="tab-help" class="tab">
+  <div class="card" style="max-width:900px">
+    <h2>Cách ACS hoạt động</h2>
+    <ol>
+      <li><b>Chuẩn hoá & tách từ:</b> văn bản được chuyển chữ thường, (tuỳ chọn) bỏ dấu tiếng Việt, tách thành chuỗi âm tiết/từ.</li>
+      <li><b>Cụm k-từ (shingle):</b> mỗi cụm k từ liên tiếp là một “dấu vân”. Hai văn bản chung nhiều cụm giống nhau ⇒ có đoạn trùng.</li>
+      <li><b>Winnowing (thuật toán MOSS – Stanford):</b> chọn lọc dấu vân đại diện để lưu vào kho gọn nhẹ và tìm nhanh tài liệu ứng viên.</li>
+      <li><b>Gióng hàng chi tiết:</b> với từng nguồn ứng viên, xác định chính xác từng đoạn trùng, gộp các đoạn chỉ chênh vài chữ (bắt sửa từ, thêm bớt từ).</li>
+      <li><b>Phân bổ nguồn kiểu Turnitin:</b> mỗi từ chỉ tính cho một nguồn – nguồn phủ nhiều nhất được xếp trước, nên tổng các nguồn = chỉ số tương đồng.</li>
+    </ol>
+    <h2>Nguồn so sánh và giới hạn</h2>
+    <div class="note"><b>Quét Internet kiểu Turnitin:</b> bài được cắt thành các cụm ~10 từ, mỗi cụm được tìm <b>chính xác</b> trên Google (qua Serper) hoặc Brave. Các trang chứa nhiều cụm trùng nhất (tối đa 30 trang, gồm cả PDF) được tải toàn văn về để so từng chữ. Trang chặn tải thì so với đoạn trích của Google (ghi chú “chỉ đoạn trích”).<br><br>
+ACS vẫn <b>không có</b> kho riêng của Turnitin: bài nộp toàn cầu, tạp chí trả phí, tài liệu cần đăng nhập. Phần này được bù bằng <b>kho nội bộ</b> và <b>so chéo cả lớp</b>. ACS cũng không phát hiện được bài viết lại bằng AI, diễn đạt lại sâu hoặc dịch từ tiếng nước ngoài.</div>
+    <h2 style="margin-top:14px">Đọc kết quả</h2>
+    <p>Chỉ số tương đồng là <b>tỷ lệ từ trùng</b> trên tổng số từ (không tính phần TLTK nếu bật loại trừ). Đây là <b>dữ liệu tham khảo</b>, không phải kết luận đạo văn – người chấm cần xem từng đoạn trùng, kiểm tra trích dẫn và bối cảnh. Mức màu: <span class="lvl" style="background:var(--ok)">&lt; 15%</span> <span class="lvl" style="background:var(--warn)">15–30%</span> <span class="lvl" style="background:var(--bad)">&gt; 30%</span> chỉ mang tính gợi ý; ngưỡng chính thức theo quy định của nhà trường.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  © TS. Đặng Minh Tân<br>Bộ môn Đường bộ – Sân bay | Khoa Công trình và Môi trường | Trường Đại học Giao thông Vận tải<br>
+  <span>Công cụ phục vụ giảng dạy và nghiên cứu. Kết quả chỉ mang tính tham khảo.</span>
+</footer>
+<div id="printArea"></div>
+<div class="overlay" id="loginBox"><div class="modal">
+  <div style="display:flex;align-items:center;gap:10px"><span class="logo" style="background:var(--navy);color:#fff">ACS</span><h2>Đăng nhập</h2></div>
+  <div class="hint">Hệ thống kiểm tra trùng lặp văn bản – Trường ĐH Giao thông Vận tải</div>
+  <label class="f">Tên đăng nhập<input type="text" id="lgUser" autocomplete="username"></label>
+  <label class="f">Mật khẩu<input type="password" id="lgPass" autocomplete="current-password"></label>
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="lgRemember" checked> Ghi nhớ đăng nhập trên máy này (30 ngày)</label>
+  <div class="err" id="lgErr"></div>
+  <button class="btn primary" id="btnLogin" style="width:100%;margin-top:4px">Đăng nhập</button>
+  <div class="hint" style="margin-top:10px">Chưa có tài khoản? Liên hệ quản trị viên hệ thống.</div>
+</div></div>
+<div class="overlay" id="pwdBox"><div class="modal">
+  <h2>Đổi mật khẩu</h2>
+  <label class="f">Mật khẩu hiện tại<input type="password" id="pwOld" autocomplete="current-password"></label>
+  <label class="f">Mật khẩu mới (≥ 6 ký tự)<input type="password" id="pwNew" autocomplete="new-password"></label>
+  <label class="f">Nhập lại mật khẩu mới<input type="password" id="pwNew2" autocomplete="new-password"></label>
+  <div class="err" id="pwErr"></div>
+  <div class="row"><button class="btn primary" id="btnPwdSave">Lưu</button><button class="btn" id="btnPwdCancel">Huỷ</button></div>
+</div></div>
+
+<script>
+'use strict';
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLORS = ['#d94841','#2f6fd6','#2e9a5b','#b5651d','#8e44ad','#d4a017','#16a2b8','#c2185b','#5d6d7e','#6b8e23','#e67e22','#3949ab','#00897b','#7b1fa2','#795548'];
+const col = r => COLORS[r % COLORS.length];
+const TYPE_LABEL = {repo:'Kho nội bộ', wiki:'Wikipedia', openalex:'OpenAlex', web:'Trang web', file:'Tệp tải lên', peer:'Bài cùng lớp'};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('acs_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('acs_' + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('acs_' + k); } catch (e) {} }
+};
+/* ===== CẤU HÌNH MÁY CHỦ – điền một lần, app tự kết nối khi mở ===== */
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxVfpZoQGVEN9fN6V1h6KXybk8jHbKGzKYBA83sGS4mcIZMdJylCKW7xaz3ZGcQi0RM/exec';   // URL ứng dụng web Apps Script, kết thúc bằng /exec
+/* ==================================================================== */
+const cfg = { url: /^https:\/\/script\.google\.com\//.test(API_URL) ? API_URL : '', token: store.get('token', '') || (sessionStorage.getItem('acs_token') || ''), user: null, admin: false };
+
+/* ---------------- Tabs ---------------- */
+$$('#nav button').forEach(b => b.onclick = () => {
+  $$('#nav button').forEach(x => x.classList.toggle('active', x === b));
+  $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
+  if (b.dataset.tab === 'repo' && cfg.url && !repoLoaded) loadRepo();
+  if (b.dataset.tab === 'history' && cfg.url) loadHistory();
+  if (b.dataset.tab === 'users' && cfg.admin) loadUsers();
+});
+
+/* ---------------- API ---------------- */
+async function api(action, data) {
+  if (!cfg.url) throw new Error('Chưa khai báo API_URL trong mã nguồn');
+  const r = await fetch(cfg.url, { method: 'POST', body: JSON.stringify({ action, token: cfg.token, data: data || {} }) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (!j.ok) {
+    if (j.auth) { setToken('', false); showLogin(j.error); }
+    throw new Error(j.error || 'Lỗi máy chủ');
+  }
+  return j;
+}
+function setConn(state, text) { const c = $('#conn'); c.className = 'conn ' + (state ? 'on' : state === false ? 'off' : ''); c.textContent = text; }
+function setToken(t, remember) {
+  cfg.token = t;
+  try { sessionStorage.setItem('acs_token', t); } catch (e) {}
+  if (remember && t) store.set('token', t); else store.del('token');
+}
+function setUser(u, stats) {
+  cfg.user = u; cfg.admin = !!u && u.role === 'admin';
+  $('#userbox').style.display = u ? 'flex' : 'none';
+  $('#uName').textContent = u ? '👤 ' + (u.fullName || u.username) + (cfg.admin ? ' (quản trị)' : '') : '';
+  $('#navUsers').style.display = cfg.admin ? '' : 'none';
+  if (stats) setConn(true, `Đã kết nối · ${stats.documents} tài liệu trong kho`);
+  if (repoDocs.length) renderRepo();
+  if (u) loadSearchConfig();
+}
+async function loadSearchConfig() {
+  try {
+    const c = await api('getConfig'); cfg.search = c;
+    const on = c.serper || c.brave;
+    $('#sNet').disabled = !on; if (on && !store.get('netOff', false)) $('#sNet').checked = true;
+    $('#netEngine').textContent = on ? '— ' + (c.serper ? 'Google (Serper)' : 'Brave') : '— chưa có khoá tìm kiếm' + (cfg.admin ? ' (nhập ở tab Tham số)' : ', liên hệ quản trị viên');
+    updateNetCost();
+    $('#searchCfgCard').style.display = cfg.admin ? 'block' : 'none';
+    if (cfg.admin) {
+      $('#cfMaxQ').value = c.maxQueries; $('#cfMail').value = c.openalexMailto || '';
+      $('#cfSerper').placeholder = c.serperMasked || 'chưa có'; $('#cfBrave').placeholder = c.braveMasked || 'chưa có';
+      const u = c.usage || {}, m = new Date().toISOString().slice(0, 7);
+      $('#cfgUsage').innerHTML = Object.keys(u).length ? 'Đã dùng: ' + Object.entries(u).map(([k, v]) => `<b>${k}</b> ${v.total} lượt (tháng này ${v[m] || 0})`).join(' · ') : 'Chưa dùng lượt tìm kiếm nào.';
+    }
+  } catch (e) { $('#netEngine').textContent = '— ' + e.message; }
+}
+function updateNetCost() {
+  const t = $('#mainText').value, d = +$('#sDepth').value;
+  if (!t.trim()) { $('#netCost').textContent = ''; return; }
+  let n = ACS.webChunks(t, d).length;
+  if (cfg.search && n > cfg.search.maxQueries) n = cfg.search.maxQueries;
+  $('#netCost').textContent = '≈ ' + n + ' lượt tìm kiếm';
+}
+$('#sDepth').onchange = updateNetCost;
+$('#mainText').addEventListener('input', () => { clearTimeout(window._nc); window._nc = setTimeout(updateNetCost, 400); });
+$('#sNet').addEventListener('change', () => store.set('netOff', !$('#sNet').checked));
+$('#btnCfgSave').onclick = async () => {
+  const d = { MAX_QUERIES_PER_CHECK: $('#cfMaxQ').value, OPENALEX_MAILTO: $('#cfMail').value };
+  if ($('#cfSerper').value.trim()) d.SERPER_KEY = $('#cfSerper').value.trim();
+  if ($('#cfBrave').value.trim()) d.BRAVE_KEY = $('#cfBrave').value.trim();
+  try { await api('setConfig', d); $('#cfSerper').value = ''; $('#cfBrave').value = ''; $('#cfgMsg').textContent = '✓ Đã lưu'; loadSearchConfig(); }
+  catch (e) { $('#cfgMsg').textContent = '✗ ' + e.message; }
+};
+$('#btnCfgClear').onclick = async () => { if (!confirm('Xoá khoá Serper?')) return; try { await api('setConfig', { SERPER_KEY: '' }); loadSearchConfig(); } catch (e) { alert(e.message); } };
+function showLogin(msg) {
+  $('#loginBox').classList.add('show'); $('#lgErr').textContent = msg || '';
+  setTimeout(() => $('#lgUser').focus(), 50);
+}
+async function doLogin() {
+  const username = $('#lgUser').value.trim(), password = $('#lgPass').value;
+  if (!username || !password) { $('#lgErr').textContent = 'Nhập tên đăng nhập và mật khẩu'; return; }
+  $('#btnLogin').disabled = true; $('#lgErr').textContent = 'Đang đăng nhập...';
+  try {
+    const j = await api('login', { username, password });
+    setToken(j.token, $('#lgRemember').checked);
+    setUser(j.user, j.stats);
+    $('#loginBox').classList.remove('show'); $('#lgPass').value = '';
+  } catch (e) { $('#lgErr').textContent = e.message; }
+  finally { $('#btnLogin').disabled = false; }
+}
+$('#btnLogin').onclick = doLogin;
+$('#lgPass').onkeydown = e => { if (e.key === 'Enter') doLogin(); };
+$('#lgUser').onkeydown = e => { if (e.key === 'Enter') $('#lgPass').focus(); };
+$('#btnLogout').onclick = async () => {
+  try { await api('logout'); } catch (e) {}
+  setToken('', false); setUser(null); setConn(null, 'Đã đăng xuất'); showLogin();
+};
+$('#btnPwd').onclick = () => { ['pwOld', 'pwNew', 'pwNew2'].forEach(i => $('#' + i).value = ''); $('#pwErr').textContent = ''; $('#pwdBox').classList.add('show'); };
+$('#btnPwdCancel').onclick = () => $('#pwdBox').classList.remove('show');
+$('#btnPwdSave').onclick = async () => {
+  if ($('#pwNew').value !== $('#pwNew2').value) { $('#pwErr').textContent = 'Hai lần nhập mật khẩu mới không khớp'; return; }
+  try { await api('changePassword', { oldPassword: $('#pwOld').value, newPassword: $('#pwNew').value }); $('#pwdBox').classList.remove('show'); alert('Đã đổi mật khẩu.'); }
+  catch (e) { $('#pwErr').textContent = e.message; }
+};
+async function testConn() {
+  if (!cfg.url) { setConn(null, 'Chế độ cục bộ (chưa khai báo máy chủ)'); return false; }
+  if (!cfg.token) { setConn(null, 'Chưa đăng nhập'); showLogin(); return false; }
+  try { const j = await api('ping'); setUser(j.user, j.stats); return true; }
+  catch (e) { if (!$('#loginBox').classList.contains('show')) setConn(false, 'Lỗi kết nối máy chủ: ' + e.message); return false; }
+}
+
+/* ---------------- Quản lý tài khoản ---------------- */
+let usersData = [];
+async function loadUsers() {
+  try { usersData = (await api('listUsers')).users; renderUsers(); }
+  catch (e) { $('#userTbl tbody').innerHTML = `<tr><td colspan=7>${esc(e.message)}</td></tr>`; }
+}
+function renderUsers() {
+  $('#userCount').textContent = usersData.length;
+  $('#userTbl tbody').innerHTML = usersData.map((u, i) => `<tr>
+    <td><b>${esc(u.username)}</b></td><td>${esc(u.fullName)}</td>
+    <td>${u.role === 'admin' ? '<span class="pill" style="background:#17325c;color:#fff">Quản trị</span>' : '<span class="pill">Người dùng</span>'}</td>
+    <td>${u.active ? '<span style="color:var(--ok)">● Hoạt động</span>' : '<span style="color:var(--bad)">● Đã khoá</span>'}</td>
+    <td>${esc(u.note)}</td><td class="hint">${u.lastLogin ? new Date(u.lastLogin).toLocaleString('vi') : 'Chưa đăng nhập'}</td>
+    <td style="white-space:nowrap"><button class="btn sm" data-ue="${i}">Sửa</button> <button class="btn sm" data-ud="${i}">Xoá</button></td></tr>`).join('');
+  $$('#userTbl [data-ue]').forEach(b => b.onclick = () => editUser(usersData[+b.dataset.ue]));
+  $$('#userTbl [data-ud]').forEach(b => b.onclick = async () => {
+    const u = usersData[+b.dataset.ud];
+    if (!confirm('Xoá tài khoản "' + u.username + '"? (Nếu chỉ muốn tạm ngừng, hãy dùng Sửa → bỏ tick Kích hoạt)')) return;
+    try { await api('deleteUser', { username: u.username }); loadUsers(); } catch (e) { alert(e.message); }
+  });
+}
+function editUser(u) {
+  $('#uFormTitle').textContent = u ? 'Sửa tài khoản: ' + u.username : 'Tạo tài khoản mới';
+  $('#uUser').value = u ? u.username : ''; $('#uUser').disabled = !!u;
+  $('#uPass').value = ''; $('#uPwHint').textContent = u ? '(để trống = giữ nguyên)' : '*';
+  $('#uFull').value = u ? u.fullName || '' : ''; $('#uEmail').value = u ? u.email || '' : '';
+  $('#uRole').value = u ? u.role : 'user'; $('#uNote').value = u ? u.note || '' : '';
+  $('#uActive').checked = u ? u.active : true; $('#uMsg').textContent = '';
+}
+$('#btnUserNew').onclick = () => editUser(null);
+$('#btnUsers').onclick = loadUsers;
+$('#btnUserGen').onclick = () => {
+  const c = 'abcdefghjkmnpqrstuvwxyz23456789'; let p = '';
+  const r = new Uint32Array(8); crypto.getRandomValues(r); r.forEach(x => p += c[x % c.length]);
+  $('#uPass').value = p;
+};
+$('#btnUserSave').onclick = async () => {
+  const d = { username: $('#uUser').value.trim(), password: $('#uPass').value.trim(), fullName: $('#uFull').value.trim(), email: $('#uEmail').value.trim(),
+    role: $('#uRole').value, note: $('#uNote').value.trim(), active: $('#uActive').checked };
+  $('#uMsg').style.color = ''; $('#uMsg').textContent = 'Đang lưu...';
+  try {
+    const j = await api('saveUser', d);
+    $('#uMsg').style.color = 'var(--ok)';
+    $('#uMsg').textContent = (j.created ? '✓ Đã tạo tài khoản ' : '✓ Đã cập nhật ') + d.username + (d.password ? ' — mật khẩu: ' + d.password + ' (hãy gửi cho người dùng)' : '');
+    loadUsers();
+    if (j.created) { $('#uUser').value = ''; $('#uPass').value = ''; $('#uFull').value = ''; $('#uEmail').value = ''; $('#uNote').value = ''; }
+  } catch (e) { $('#uMsg').style.color = ''; $('#uMsg').textContent = '✗ ' + e.message; }
+};
+
+/* ---------------- Settings ---------------- */
+const PARAM_IDS = { k: 'pK', minWords: 'pMin', gapTol: 'pGap', minSourcePct: 'pMinPct', nQueries: 'pQ', nCand: 'pCand' };
+const PARAM_CHK = { strip: 'pStrip', excludeQuotes: 'pQuote', excludeBib: 'pBib' };
+function loadParams() {
+  const p = store.get('params', {});
+  for (const [k, id] of Object.entries(PARAM_IDS)) if (p[k] != null) $('#' + id).value = p[k];
+  for (const [k, id] of Object.entries(PARAM_CHK)) if (p[k] != null) $('#' + id).checked = p[k];
+}
+function getParams() {
+  const p = {};
+  for (const [k, id] of Object.entries(PARAM_IDS)) p[k] = +$('#' + id).value;
+  for (const [k, id] of Object.entries(PARAM_CHK)) p[k] = $('#' + id).checked;
+  p.k = Math.min(12, Math.max(3, p.k || 5)); p.minWords = Math.max(p.k, p.minWords || 8);
+  store.set('params', p);
+  return p;
+}
+$$('#tab-settings input').forEach(i => i.addEventListener('change', () => { if (i.id.startsWith('p')) getParams(); }));
+$('#btnParamReset').onclick = () => { store.del('params'); location.reload(); };
+function updateScope() {
+  const on = !!cfg.url;
+  ['sRepo','sWiki','sWikiBoth','sOA','oSave','oSaveReport','bRepo','bSave'].forEach(id => { $('#' + id).disabled = !on; });
+  $('#sUrls').disabled = !on;
+  $('#checkHint').textContent = on ? '' : 'Chế độ cục bộ: chỉ so với tệp nguồn tải lên. Chưa khai báo API_URL trong mã nguồn.';
+}
+
+/* ---------------- Đọc tệp ---------------- */
+async function extractText(file) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.docx')) {
+    const r = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    return r.value.replace(/\n{3,}/g, '\n\n');
+  }
+  if (name.endsWith('.pdf')) {
+    return pdfToText(await file.arrayBuffer());
+  }
+  return await file.text();
+}
+async function pdfToText(data) {
+  {
+    const pdf = await pdfjsLib.getDocument({ data }).promise;
+    let out = '';
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const tc = await (await pdf.getPage(p)).getTextContent();
+      let line = '';
+      for (const it of tc.items) { line += it.str; if (it.hasEOL) { out += line + '\n'; line = ''; } else if (it.str && !/\s$/.test(it.str)) line += ' '; }
+      out += line + '\n\n';
+    }
+    // nối từ bị ngắt dòng bằng gạch nối, gộp dòng trong đoạn
+    return out.replace(/(\p{L})-\n(\p{L})/gu, '$1$2').replace(/([^\n.:;!?])\n(?=[a-zà-ỹ])/gu, '$1 ').replace(/[ \t]+/g, ' ');
+  }
+}
+function baseName(f) { return f.name.replace(/\.[^.]+$/, ''); }
+function guessAuthor(n) { const p = n.split(/[_\-]+/); return p.length > 1 ? p.slice(1).join(' ').trim() : ''; }
+function bindDrop(dropId, inputId, handler) {
+  const d = $('#' + dropId), i = $('#' + inputId);
+  d.onclick = () => i.click();
+  i.onchange = () => { if (i.files.length) handler(Array.from(i.files)); i.value = ''; };
+  d.ondragover = e => { e.preventDefault(); d.classList.add('hover'); };
+  d.ondragleave = () => d.classList.remove('hover');
+  d.ondrop = e => { e.preventDefault(); d.classList.remove('hover'); if (e.dataTransfer.files.length) handler(Array.from(e.dataTransfer.files)); };
+}
+
+/* ---------------- Tab Kiểm tra ---------------- */
+let refFiles = [];
+bindDrop('dropMain', 'fileMain', async files => {
+  const f = files[0];
+  $('#mainInfo').textContent = 'Đang đọc ' + f.name + '...';
+  try {
+    const t = await extractText(f);
+    $('#mainText').value = t;
+    if (!$('#mTitle').value) $('#mTitle').value = baseName(f);
+    if (!$('#mAuthor').value) $('#mAuthor').value = guessAuthor(baseName(f));
+    $('#mainInfo').textContent = `✓ ${f.name} — ${ACS.tokenize(t).length.toLocaleString('vi')} từ`;
+    updateNetCost();
+  } catch (e) { $('#mainInfo').textContent = '✗ Không đọc được tệp: ' + e.message; }
+});
+bindDrop('dropRef', 'fileRef', async files => {
+  for (const f of files) {
+    try { refFiles.push({ id: 'file:' + f.name, type: 'file', title: f.name, text: await extractText(f) }); }
+    catch (e) { alert('Không đọc được ' + f.name); }
+  }
+  renderRefList();
+});
+function renderRefList() {
+  $('#refList').innerHTML = refFiles.map((r, i) => `<div>📄 ${esc(r.title)} <a href="#" data-i="${i}">✕</a></div>`).join('');
+  $$('#refList a').forEach(a => a.onclick = e => { e.preventDefault(); refFiles.splice(+a.dataset.i, 1); renderRefList(); });
+}
+
+const logEl = $('#log');
+function log(msg) { logEl.style.display = 'block'; logEl.textContent += msg + '\n'; logEl.scrollTop = logEl.scrollHeight; }
+function prog(el, p) { el.style.display = p == null ? 'none' : 'block'; if (p != null) el.firstElementChild.style.width = p + '%'; }
+
+let state = null; // báo cáo hiện tại
+
+async function collectSources(text, opts, P, onLog) {
+  const sources = [];
+  if (opts.extra) sources.push(...opts.extra);
+  if (cfg.url && opts.repo) {
+    onLog('• Tìm ứng viên trong kho nội bộ...');
+    const fp = ACS.indexFingerprint(text);
+    const c = await api('findCandidates', { fp: fp.fp, limit: P.nCand, excludeIds: opts.excludeIds || [] });
+    onLog(`  → ${c.candidates.length} tài liệu có dấu vân chung`);
+    if (c.candidates.length) {
+      const t = await api('getTexts', { ids: c.candidates.map(x => x.id) });
+      t.sources.filter(s => s.text).forEach(s => sources.push(s));
+    }
+  }
+  if (cfg.url && opts.internet) {
+    let chunks = ACS.webChunks(text, opts.depth, P);
+    if (cfg.search && chunks.length > cfg.search.maxQueries) chunks = ACS.webChunks(text, cfg.search.maxQueries, P);
+    onLog(`• Quét Internet: tìm chính xác ${chunks.length} cụm câu...`);
+    if (chunks.length) {
+      const w = await api('internetSearch', { queries: chunks, lang: ACS.detectLang(text), maxPages: 30 });
+      for (const src of w.sources.filter(x => x.pdfBase64)) {   // đọc PDF toàn văn ngay trên trình duyệt
+        try {
+          const bin = atob(src.pdfBase64), buf = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+          const t = await pdfToText(buf);
+          if (t.trim().length > 200) { src.text = t + '\n' + (src.snippet || ''); src.title = src.title.replace(/^https?:\/\//, '') + ' [PDF]'; }
+          else src.partial = true;
+        } catch (e) { src.partial = true; }
+        delete src.pdfBase64;
+      }
+      const full = w.sources.filter(s => !s.partial).length;
+      onLog(`  → ${w.engine}: ${w.urls} trang có cụm trùng; tải toàn văn ${full}/${w.sources.length} trang${w.errors ? ' (' + w.errors + ' truy vấn lỗi)' : ''}`);
+      w.sources.filter(s => s.text).forEach(s => sources.push(s));
+    }
+  }
+  if (cfg.url && (opts.wiki || opts.oa)) {
+    const lang = ACS.detectLang(text);
+    const qs = ACS.pickQueries(text, P.nQueries, P);
+    onLog(`• Tra cứu nguồn mở (${qs.length} câu, ngôn ngữ: ${lang})...`);
+    if (qs.length) {
+      const w = await api('webSources', { queries: qs, lang, use: { wiki: opts.wiki, wikiBoth: opts.wikiBoth, openalex: opts.oa } });
+      onLog(`  → ${w.sources.length} nguồn web/bài báo${w.errors ? ' (' + w.errors + ' truy vấn lỗi)' : ''}`);
+      w.sources.filter(s => s.text).forEach(s => sources.push(s));
+    }
+  }
+  if (cfg.url && opts.urls && opts.urls.length) {
+    onLog(`• Tải ${opts.urls.length} URL...`);
+    const u = await api('fetchUrls', { urls: opts.urls });
+    u.sources.forEach(s => { if (s.text) sources.push(s); else onLog('  ✗ ' + s.url + ': ' + s.error); });
+  }
+  return sources;
+}
+
+$('#btnCheck').onclick = async () => {
+  const text = $('#mainText').value;
+  if (ACS.tokenize(text).length < 30) { alert('Văn bản quá ngắn (cần ít nhất 30 từ).'); return; }
+  const P = getParams();
+  const btn = $('#btnCheck'); btn.disabled = true; logEl.textContent = ''; prog($('#prog'), 5);
+  const meta = { title: $('#mTitle').value.trim() || 'Không tiêu đề', author: $('#mAuthor').value.trim(), group: $('#mGroup').value.trim(), course: $('#mCourse').value.trim(), year: $('#mYear').value.trim() };
+  try {
+    const t0 = performance.now();
+    const urls = $('#sUrls').value.split(/\s+/).filter(u => /^https?:\/\//.test(u));
+    const sources = await collectSources(text, {
+      extra: refFiles.map(r => ({ ...r, _prep: undefined })), repo: $('#sRepo').checked, wiki: $('#sWiki').checked,
+      wikiBoth: $('#sWikiBoth').checked, oa: $('#sOA').checked, internet: $('#sNet').checked && !$('#sNet').disabled, depth: +$('#sDepth').value, urls
+    }, P, m => { log(m); prog($('#prog'), Math.min(85, parseFloat($('#prog').firstElementChild.style.width) + 20)); });
+    log(`• Gióng hàng chi tiết với ${sources.length} nguồn...`);
+    await new Promise(r => setTimeout(r, 30));
+    const Q = ACS.prepare(text, P);
+    const rep = ACS.analyze(Q, sources, P);
+    log(`✓ Hoàn tất trong ${((performance.now() - t0) / 1000).toFixed(1)} s — tương đồng ${rep.similarity.toFixed(1)}%`);
+    state = { Q, sources, P, meta, rep, filter: null, time: new Date() };
+    renderReport();
+    prog($('#prog'), 100);
+    if (cfg.url && $('#oSave').checked) {
+      const fp = ACS.indexFingerprint(text);
+      const a = await api('addDocument', { ...meta, text, fp: fp.fp, fpCount: fp.count, words: fp.words, textHash: fp.textHash });
+      state.docId = a.id;
+      log(a.duplicate ? `• Bài đã có sẵn trong kho (${a.id}), không lưu lại` : `• Đã lưu bài vào kho: ${a.id}`);
+    }
+    if (cfg.url && $('#oSaveReport').checked) {
+      await api('saveReport', { ...meta, similarity: rep.similarity, words: rep.words, matchedWords: rep.matchedWords, sources: rep.sources, settings: P, docId: state.docId || '' });
+      log('• Đã lưu tóm tắt báo cáo vào lịch sử');
+    }
+  } catch (e) { log('✗ Lỗi: ' + e.message); }
+  finally { btn.disabled = false; setTimeout(() => prog($('#prog'), null), 800); }
+};
+
+function level(p) { return p < 15 ? 'var(--ok)' : p < 30 ? 'var(--warn)' : 'var(--bad)'; }
+
+function renderReport() {
+  const { rep, meta, Q, P } = state;
+  $('#reportWrap').style.display = 'block';
+  const ring = $('#ring'); ring.style.setProperty('--p', Math.min(100, rep.similarity)); ring.style.setProperty('--c', level(rep.similarity));
+  $('#simPct').textContent = rep.similarity.toFixed(1) + '%';
+  $('#rTitle').textContent = meta.title;
+  $('#rMeta').textContent = [meta.author, meta.group, meta.course, meta.year].filter(Boolean).join(' · ') + ' · Kiểm tra lúc ' + state.time.toLocaleString('vi');
+  const byType = {};
+  rep.sources.forEach(s => byType[s.type] = (byType[s.type] || 0) + s.pct);
+  $('#rStats').innerHTML = [
+    [rep.words.toLocaleString('vi'), 'Tổng số từ'],
+    [rep.matchedWords.toLocaleString('vi'), 'Số từ trùng'],
+    [rep.sources.length, 'Nguồn trùng'],
+    [state.sources.length, 'Nguồn đã so'],
+    ...Object.entries(byType).map(([t, v]) => [v.toFixed(1) + '%', TYPE_LABEL[t] || t]),
+    [rep.quoteWords + ' / ' + rep.bibWords, 'Từ loại trừ (trích dẫn / TLTK)']
+  ].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
+  renderSources(); renderDoc();
+  $('#reportWrap').scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderSources() {
+  const { rep, sources } = state;
+  const off = sources.map((s, i) => s.disabled ? i : -1).filter(i => i >= 0);
+  let h = rep.sources.map(s => `
+    <div class="src ${state.filter === s.rank ? 'sel' : ''}" data-r="${s.rank}">
+      <div class="no" style="background:${col(s.rank)}">${s.rank + 1}</div>
+      <div><div class="t">${esc(s.title || s.id)}</div>
+        <div class="m">${TYPE_LABEL[s.type] || s.type}${s.author ? ' · ' + esc(s.author) : ''} · ${s.words} từ · ${s.segments} đoạn${s.partial ? ' · <span title="Trang chặn tải hoặc là PDF – chỉ so với đoạn trích của Google" style="color:var(--warn)">chỉ đoạn trích</span>' : ''}
+        ${s.url ? ` · <a href="${esc(s.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">mở ↗</a>` : ''}</div></div>
+      <div class="pc" style="color:${col(s.rank)}">${s.pct < 1 ? '<1' : s.pct.toFixed(1)}%<br><input type="checkbox" checked title="Bỏ tick để loại nguồn này" data-x="${s.srcIndex}" onclick="event.stopPropagation()"></div>
+    </div>`).join('');
+  if (!rep.sources.length) h = '<p class="hint">Không phát hiện đoạn trùng đáng kể với các nguồn đã so.</p>';
+  if (off.length) h += `<div style="margin-top:10px" class="hint"><b>Nguồn đã loại:</b>` + off.map(i => `<div class="src off" style="cursor:default"><div></div><div class="t">${esc(sources[i].title)}</div><div><input type="checkbox" data-x="${i}"></div></div>`).join('') + '</div>';
+  $('#srcList').innerHTML = h;
+  $$('#srcList .src[data-r]').forEach(el => el.onclick = () => { const r = +el.dataset.r; state.filter = state.filter === r ? null : r; renderSources(); renderDoc(); });
+  $$('#srcList input[data-x]').forEach(cb => cb.onchange = () => {
+    state.sources[+cb.dataset.x].disabled = !cb.checked;
+    state.rep = ACS.analyze(state.Q, state.sources, state.P); state.filter = null; renderReport();
+  });
+}
+$('#btnAllSrc').onclick = () => { state.filter = null; renderSources(); renderDoc(); };
+$('#vQuote').onchange = () => renderDoc();
+
+function docHTML(forPrint) {
+  const { Q, rep, filter } = state;
+  const text = Q.text, showQ = $('#vQuote').checked;
+  let out = '', pos = 0;
+  const bib = Q.bibStart;
+  const plain = (a, b) => {
+    if (a >= b) return '';
+    if (bib >= 0 && b > bib) {
+      const mid = Math.max(a, bib);
+      return plain(a, mid) + (mid < b ? `<span class="ex-bib">${esc(text.slice(mid, b))}</span>` : '');
+    }
+    return esc(text.slice(a, b));
+  };
+  rep.spans.forEach((sp, i) => {
+    out += plain(pos, sp.s);
+    const c = col(sp.rank), dim = filter != null && filter !== sp.rank;
+    const prev = rep.spans[i - 1];
+    const sup = (!prev || prev.rank !== sp.rank || sp.ts - prev.te > 1) ? `<sup>${sp.rank + 1}</sup>` : '';
+    out += `<mark data-i="${i}" class="${dim ? 'dim' : ''}" style="--hl:${c}22;--hc:${c}">${sup}${esc(text.slice(sp.s, sp.e))}</mark>`;
+    pos = sp.e;
+  });
+  out += plain(pos, text.length);
+  if (showQ && !forPrint) out = out.replace(/(“[^”<]{1,3000}”)/g, '<span class="ex-q">$1</span>');
+  return out;
+}
+function renderDoc() {
+  $('#docView').innerHTML = docHTML(false);
+  $$('#docView mark').forEach(m => m.onclick = () => showCompare(+m.dataset.i, m));
+}
+function showCompare(i, el) {
+  const sp = state.rep.spans[i], s = state.rep.sources[sp.rank], src = state.sources[s.srcIndex];
+  $$('#docView mark.focus').forEach(x => x.classList.remove('focus')); el.classList.add('focus');
+  const ctx = (t, a, b) => esc(t.slice(Math.max(0, a - 160), a)) + '<em>' + esc(t.slice(a, b)) + '</em>' + esc(t.slice(b, b + 160));
+  $('#cmp').style.display = 'block';
+  $('#cmpTitle').innerHTML = `<span class="pill" style="background:${col(sp.rank)};color:#fff">${sp.rank + 1}</span> ${esc(s.title)}`;
+  $('#cmpA').innerHTML = ctx(state.Q.text, sp.s, sp.e);
+  $('#cmpB').innerHTML = sp.srcS != null ? ctx(src._prep.text, sp.srcS, sp.srcE) : '<i>—</i>';
+  $('#cmpLink').innerHTML = s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)}</a>` : (s.id ? 'Mã: ' + esc(s.id) : '');
+  $('#cmp').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('#cmpClose').onclick = () => { $('#cmp').style.display = 'none'; $$('#docView mark.focus').forEach(x => x.classList.remove('focus')); };
+
+/* ---------------- Xuất & In ---------------- */
+function download(name, content, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('#btnJson').onclick = () => {
+  const { rep, meta, P } = state;
+  download('ACS_' + meta.title.replace(/[^\p{L}\p{N}]+/gu, '_') + '.json', JSON.stringify({ meta, settings: P, time: state.time, similarity: rep.similarity, words: rep.words, matchedWords: rep.matchedWords,
+    sources: rep.sources, spans: rep.spans.map(s => ({ source: s.rank + 1, text: state.Q.text.slice(s.s, s.e) })) }, null, 2), 'application/json');
+};
+$('#btnTxt').onclick = () => {
+  const rows = [['STT', 'Nguồn', 'Loại', 'Tác giả', 'URL/Mã', 'Tỷ lệ %', 'Số từ']].concat(state.rep.sources.map(s => [s.rank + 1, s.title, TYPE_LABEL[s.type] || s.type, s.author || '', s.url || s.id, s.pct.toFixed(2), s.words]));
+  download('ACS_nguon.csv', '﻿' + rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv');
+};
+$('#btnPrint').onclick = () => {
+  const { rep, meta, P } = state;
+  const f = state.filter; state.filter = null;
+  $('#printArea').innerHTML = `
+    <div class="wm">ACS · UTC</div>
+    <div style="display:flex;align-items:center;gap:14px;border-bottom:2px solid #17325c;padding-bottom:8px">
+      <span class="logo" style="background:#17325c;color:#fff">ACS</span>
+      <div><b style="font-size:15pt">BÁO CÁO KIỂM TRA TRÙNG LẶP VĂN BẢN</b><br><span style="font-size:10pt;color:#555">Academic Check System – Trường Đại học Giao thông Vận tải</span></div>
+    </div>
+    <table style="margin:12px 0;font-size:11pt">
+      <tr><td style="width:160px">Tiêu đề</td><td><b>${esc(meta.title)}</b></td></tr>
+      <tr><td>Tác giả</td><td>${esc(meta.author)}</td></tr>
+      <tr><td>Lớp / Học phần / Năm</td><td>${esc([meta.group, meta.course, meta.year].filter(Boolean).join(' / '))}</td></tr>
+      <tr><td>Thời gian kiểm tra</td><td>${state.time.toLocaleString('vi')}</td></tr>
+      <tr><td>Chỉ số tương đồng</td><td><span class="lvl" style="background:${level(rep.similarity)};font-size:14pt">${rep.similarity.toFixed(1)}%</span> (${rep.matchedWords}/${rep.countedWords} từ)</td></tr>
+      <tr><td>Thiết lập</td><td style="font-size:9.5pt">k=${P.k}; bỏ đoạn &lt; ${P.minWords} từ; ${P.excludeQuotes ? 'loại trích dẫn; ' : ''}${P.excludeBib ? 'loại TLTK; ' : ''}${P.strip ? 'so không dấu; ' : ''}số nguồn đã so: ${state.sources.length}</td></tr>
+    </table>
+    <b>Danh sách nguồn trùng lặp</b>
+    <table style="font-size:10pt;margin-top:4px"><tr><th>#</th><th>Nguồn</th><th>Loại</th><th style="text-align:right">%</th></tr>
+      ${rep.sources.map(s => `<tr><td><span class="lvl" style="background:${col(s.rank)}">${s.rank + 1}</span></td><td>${esc(s.title)}${s.url ? '<br><span style="color:#777;font-size:8.5pt">' + esc(s.url) + '</span>' : ''}</td><td>${TYPE_LABEL[s.type] || s.type}</td><td style="text-align:right"><b>${s.pct.toFixed(1)}</b></td></tr>`).join('') || '<tr><td colspan=4>Không có</td></tr>'}
+    </table>
+    <div class="pagebreak"></div>
+    <b>Nội dung bài với các đoạn trùng được đánh dấu</b>
+    <div class="doc" style="margin-top:8px">${docHTML(true)}</div>
+    <div class="pfoot">ACS – © TS. Đặng Minh Tân, Bộ môn Đường bộ – Sân bay, Khoa Công trình và Môi trường, Trường ĐH Giao thông Vận tải · Kết quả chỉ mang tính tham khảo</div>`;
+  state.filter = f;
+  window.print();
+};
+
+/* ---------------- So chéo cả lớp ---------------- */
+let batchDocs = [];
+bindDrop('dropBatch', 'fileBatch', async files => {
+  $('#batchInfo').textContent = 'Đang đọc tệp...';
+  for (const f of files) {
+    try { const t = await extractText(f); batchDocs.push({ name: baseName(f), text: t }); }
+    catch (e) { console.warn(f.name, e); }
+    $('#batchInfo').textContent = `${batchDocs.length} bài đã nạp`;
+  }
+});
+$('#btnBatchClear').onclick = () => { batchDocs = []; $('#batchInfo').textContent = ''; $('#batchOut').innerHTML = ''; };
+$('#btnBatch').onclick = async () => {
+  if (batchDocs.length < 2) { alert('Cần ít nhất 2 bài.'); return; }
+  const P = getParams(), thr = +$('#bThr').value || 20, n = batchDocs.length;
+  const bp = $('#bprog'); prog(bp, 2);
+  batchDocs.forEach(d => d.prep = ACS.prepare(d.text, P));
+  const M = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) if (i !== j) M[i][j] = ACS.containment(batchDocs[i].prep, batchDocs[j].prep);
+    prog(bp, 5 + 60 * (i + 1) / n); await new Promise(r => setTimeout(r, 0));
+  }
+  const pairs = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs.push({ i, j, a: M[i][j], b: M[j][i], m: Math.max(M[i][j], M[j][i]) });
+  pairs.sort((x, y) => y.m - x.m);
+  // so với kho
+  if (cfg.url && $('#bRepo').checked) {
+    for (let i = 0; i < n; i++) {
+      try {
+        const fp = ACS.indexFingerprint(batchDocs[i].text);
+        const c = await api('findCandidates', { fp: fp.fp, limit: 3 });
+        batchDocs[i].repo = c.candidates[0] ? c.candidates[0] : null;
+      } catch (e) { batchDocs[i].repo = null; }
+      prog(bp, 65 + 25 * (i + 1) / n);
+    }
+  }
+  if (cfg.url && $('#bSave').checked) {
+    for (const d of batchDocs) {
+      const fp = ACS.indexFingerprint(d.text);
+      try { await api('addDocument', { title: d.name, author: guessAuthor(d.name), group: $('#bGroup').value, course: $('#bCourse').value, year: String(new Date().getFullYear()), text: d.text, fp: fp.fp, fpCount: fp.count, words: fp.words, textHash: fp.textHash }); } catch (e) {}
+    }
+  }
+  prog(bp, 100); setTimeout(() => prog(bp, null), 600);
+  const heat = v => v < 1 ? '#fff' : `rgba(200,85,61,${Math.min(0.9, 0.12 + v / 80)})`;
+  const short = s => s.length > 22 ? s.slice(0, 21) + '…' : s;
+  const flagged = pairs.filter(p => p.m >= thr);
+  let h = `<div class="card"><h2>Các cặp bài nghi chép của nhau (≥ ${thr}%) — ${flagged.length} cặp</h2>
+    <p class="hint">Tỷ lệ A→B = phần trăm nội dung bài A có trong bài B. Bấm “Chi tiết” để xem đoạn trùng.</p>
+    <div class="tblwrap"><table><tr><th>Bài A</th><th>Bài B</th><th>A trong B</th><th>B trong A</th><th></th></tr>
+    ${(flagged.length ? flagged : pairs.slice(0, 10)).map(p => `<tr><td>${esc(batchDocs[p.i].name)}</td><td>${esc(batchDocs[p.j].name)}</td>
+      <td><span class="lvl" style="background:${level(p.a)}">${p.a.toFixed(1)}%</span></td><td><span class="lvl" style="background:${level(p.b)}">${p.b.toFixed(1)}%</span></td>
+      <td><button class="btn sm" data-p="${p.i},${p.j}">Chi tiết</button></td></tr>`).join('')}
+    </table></div></div>`;
+  h += `<div class="card"><h2>Ma trận tương đồng (hàng = bài, cột = so với bài)</h2><div class="tblwrap"><table class="matrix"><tr><th></th>${batchDocs.map((d, j) => `<th title="${esc(d.name)}">${j + 1}</th>`).join('')}${cfg.url && $('#bRepo').checked ? '<th>Kho (cao nhất)</th>' : ''}</tr>
+    ${batchDocs.map((d, i) => `<tr><th class="rh" title="${esc(d.name)}">${i + 1}. ${esc(short(d.name))}</th>${M[i].map((v, j) => i === j ? '<td style="background:#eee">–</td>' : `<td class="c" data-p="${i},${j}" style="background:${heat(v)}">${v >= 1 ? v.toFixed(0) : ''}</td>`).join('')}
+      ${cfg.url && $('#bRepo').checked ? `<td style="text-align:left">${d.repo ? esc(short(d.repo.title || d.repo.id)) + ' <span class="pill">' + (d.repo.score * 100).toFixed(0) + '%</span>' : '—'}</td>` : ''}</tr>`).join('')}
+    </table></div></div>`;
+  $('#batchOut').innerHTML = h;
+  $$('#batchOut [data-p]').forEach(el => el.onclick = () => { const [i, j] = el.dataset.p.split(',').map(Number); openPair(i, j); });
+};
+function openPair(i, j) {
+  const A = batchDocs[i], B = batchDocs[j], P = getParams();
+  const Q = ACS.prepare(A.text, P);
+  const sources = [{ id: B.name, type: 'peer', title: B.name, text: B.text }];
+  state = { Q, sources, P, meta: { title: A.name, author: guessAuthor(A.name), group: $('#bGroup').value, course: $('#bCourse').value, year: '' }, rep: ACS.analyze(Q, sources, P), filter: null, time: new Date() };
+  $$('#nav button')[0].click(); renderReport();
+}
+
+/* ---------------- Kho tài liệu ---------------- */
+let repoLoaded = false, repoDocs = [];
+bindDrop('dropRepo', 'fileRepo', files => { repoQueue = files; $('#importLog').textContent = `${files.length} tệp sẵn sàng — bấm “Nạp vào kho”.`; });
+let repoQueue = [];
+$('#btnImport').onclick = async () => {
+  if (!cfg.url) { alert('Cần kết nối máy chủ.'); return; }
+  if (!repoQueue.length) { $('#fileRepo').click(); return; }
+  const rp = $('#rprog'), L = $('#importLog'); let ok = 0, dup = 0, err = 0;
+  L.innerHTML = '';
+  for (let i = 0; i < repoQueue.length; i++) {
+    const f = repoQueue[i];
+    try {
+      const text = await extractText(f), fp = ACS.indexFingerprint(text);
+      if (fp.words < 30) throw new Error('quá ngắn');
+      const a = await api('addDocument', { title: baseName(f), author: $('#rpAuthor').value.trim() || guessAuthor(baseName(f)), group: $('#rpGroup').value, course: $('#rpCourse').value, year: $('#rpYear').value, text, fp: fp.fp, fpCount: fp.count, words: fp.words, textHash: fp.textHash });
+      a.duplicate ? dup++ : ok++;
+      L.innerHTML += `<div>${a.duplicate ? '↺' : '✓'} ${esc(f.name)} ${a.duplicate ? '(đã có: ' + a.id + ')' : '→ ' + a.id}</div>`;
+    } catch (e) { err++; L.innerHTML += `<div style="color:var(--bad)">✗ ${esc(f.name)}: ${esc(e.message)}</div>`; }
+    prog(rp, (i + 1) / repoQueue.length * 100);
+  }
+  L.innerHTML = `<b>Đã nạp ${ok} · trùng ${dup} · lỗi ${err}</b>` + L.innerHTML;
+  repoQueue = []; setTimeout(() => prog(rp, null), 800); loadRepo(); testConn();
+};
+async function loadRepo() {
+  if (!cfg.url) return;
+  try { const j = await api('listDocuments'); repoDocs = j.documents; repoLoaded = true; renderRepo(); }
+  catch (e) { $('#repoTbl tbody').innerHTML = `<tr><td colspan=9>${esc(e.message)}</td></tr>`; }
+}
+function renderRepo() {
+  const q = $('#repoSearch').value.toLowerCase();
+  const list = repoDocs.filter(d => !q || [d.id, d.title, d.author, d.group, d.course, d.year].join(' ').toLowerCase().includes(q));
+  $('#repoCount').textContent = list.length + ' / ' + repoDocs.length;
+  $('#repoTbl tbody').innerHTML = list.slice(0, 1000).map(d => `<tr><td class="hint">${esc(d.id)}</td><td>${esc(d.title)}</td><td>${esc(d.author)}</td><td>${esc(d.group)}</td><td>${esc(d.course)}</td><td>${esc(d.year)}</td><td>${d.words}</td><td>${d.createdAt ? new Date(d.createdAt).toLocaleDateString('vi') : ''}</td>
+    <td>${cfg.admin ? `<button class="btn sm" data-del="${esc(d.id)}">Xoá</button>` : ''}</td></tr>`).join('');
+  $$('#repoTbl [data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Xoá vĩnh viễn tài liệu ' + b.dataset.del + ' khỏi kho?')) return;
+    try { await api('deleteDocument', { id: b.dataset.del }); loadRepo(); testConn(); } catch (e) { alert(e.message); }
+  });
+}
+$('#repoSearch').oninput = renderRepo;
+$('#btnRepoLoad').onclick = loadRepo;
+
+/* ---------------- Lịch sử ---------------- */
+let histData = [];
+async function loadHistory() {
+  try { histData = (await api('listReports', { limit: 500 })).reports; renderHist(); }
+  catch (e) { $('#histTbl tbody').innerHTML = `<tr><td colspan=8>${esc(e.message)}</td></tr>`; }
+}
+function renderHist() {
+  const q = $('#histSearch').value.toLowerCase();
+  $('#histTbl tbody').innerHTML = histData.filter(r => !q || [r.title, r.author, r.group, r.by].join(' ').toLowerCase().includes(q)).map(r => `<tr>
+    <td>${r.createdAt ? new Date(r.createdAt).toLocaleString('vi') : ''}</td><td>${esc(r.title)}</td><td>${esc(r.author)}</td><td>${esc(r.group)}</td>
+    <td><span class="lvl" style="background:${level(+r.similarity)}">${(+r.similarity).toFixed(1)}%</span></td><td>${r.words}</td>
+    <td class="hint">${(r.top || []).slice(0, 3).map(s => esc(s.t) + ' (' + s.p + '%)').join('<br>')}</td><td>${esc(r.by || '')}</td></tr>`).join('');
+}
+$('#histSearch').oninput = renderHist;
+$('#btnHist').onclick = loadHistory;
+
+/* ---------------- Khởi động ---------------- */
+loadParams(); updateScope(); testConn();
+</script>
+</body>
+</html>
